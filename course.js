@@ -1699,7 +1699,7 @@ function renderAuth() {
           ${REVIEWER_GUEST_ACCESS_ENABLED ? `
           <button type="button" class="btn guest-review-btn" style="width:100%;justify-content:center;margin-top:.55rem"
             onclick="doGuestLogin()">
-            המשך כאורח לצורכי בדיקה
+            המשך כאורח
           </button>` : ''}
           <div style="text-align:center;margin-top:.7rem">
             <a href="#" onclick="showForgotPassword();return false"
@@ -2208,9 +2208,10 @@ async function doGuestLogin() {
     await auth.signInAnonymously();
     _gaLogin('guest');
   } catch (error) {
+    console.error('Guest login failed:', error);
     const message = error.code === 'auth/operation-not-allowed'
-      ? 'כניסת אורחים לא הופעלה עדיין בפרויקט Firebase'
-      : 'לא ניתן להיכנס כאורח כרגע — נסה שוב';
+      ? 'יש להפעיל Anonymous בפרויקט Firebase → Authentication → Sign-in method'
+      : 'Firebase לא אישר כניסת אורח — בדקו בהגדרות Authentication';
     authErr(message);
     authBusy(false);
   }

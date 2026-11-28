@@ -10,6 +10,8 @@ test('guest access is behind one temporary switch', () => {
   const switches = source.match(/REVIEWER_GUEST_ACCESS_ENABLED/g) || [];
   assert.match(source, /const REVIEWER_GUEST_ACCESS_ENABLED = true;/);
   assert.ok(switches.length >= 4, 'guest rendering and authentication should share the switch');
+  assert.match(source, /המשך כאורח/);
+  assert.doesNotMatch(source, /המשך כאורח לצורכי בדיקה/);
 });
 
 test('university email restriction remains unchanged', () => {
