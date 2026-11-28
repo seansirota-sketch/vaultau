@@ -135,7 +135,7 @@ exports.handler = async (event) => {
 
   const purchaseId = crypto.randomUUID();
   const metadata = createMorningCustomMetadata({ purchaseId, userId: caller.uid, courseId });
-  const buyerName = String(user.displayName || caller.name || caller.email || '').trim();
+  const buyerName = String(user.displayName || caller.name || caller.email || 'VaultAU reviewer').trim();
   const buyerEmail = String(caller.email || user.email || '').trim();
   const courseName = String(course.name || courseId).trim();
   const sessionRef = db.collection('payment_sessions').doc(purchaseId);

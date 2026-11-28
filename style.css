@@ -2386,6 +2386,16 @@ mjx-container { direction: ltr; }
   border-top-color: #166534;
 }
 
+.guest-review-btn {
+  color: #475569;
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+.guest-review-btn:hover:not(:disabled) {
+  background: #eef2f7;
+  border-color: #94a3b8;
+}
+
 /* ── Contact type buttons ────────────────────────────────────── */
 .contact-type-btn {
   flex: 1; padding: .5rem .75rem;
