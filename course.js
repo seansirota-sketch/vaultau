@@ -646,8 +646,7 @@ async function initAppBootstrap() {
 
   auth.onAuthStateChanged(async (user) => {
     if (user) {
-      // Anonymous users shouldn't reach here anymore, but clean up just in case
-      if (user.isAnonymous) {
+      if (user.isAnonymous && !REVIEWER_GUEST_ACCESS_ENABLED) {
         auth.signOut().catch(() => {});
         return;
       }
@@ -674,13 +673,15 @@ async function initAppBootstrap() {
       const authMethods = rawAuthMethods
         .flatMap((m) => Array.isArray(m) ? m : [m])
         .filter((m) => typeof m === 'string');
-      if (!authMethods.includes('web')) authMethods.push('web');
+      const currentAuthMethod = user.isAnonymous ? 'guest' : 'web';
+      if (!authMethods.includes(currentAuthMethod)) authMethods.push(currentAuthMethod);
       const authOrigin = authMethods.includes('lti') ? 'both' : 'web';
       db.collection('users').doc(user.uid).set({
-        displayName: user.displayName || STATE.userData.displayName || '',
+        displayName: user.displayName || STATE.userData.displayName || (user.isAnonymous ? 'אורח' : ''),
+        isGuest: user.isAnonymous,
         authOrigin,
         authMethods,
-        lastSignInMethod: 'web',
+        lastSignInMethod: currentAuthMethod,
         lastSignInAt: firebase.firestore.FieldValue.serverTimestamp(),
       }, { merge: true }).catch(e => {
         console.error('Failed to update user login metadata:', e);
@@ -1656,6 +1657,9 @@ function hidePageLoader() {
    AUTH  (Firebase email/password)
 ══════════════════════════════════════════════════════════ */
 
+// Temporary reviewer access. Set to false after payment-gateway review.
+const REVIEWER_GUEST_ACCESS_ENABLED = true;
+
 function renderAuth() {
   document.getElementById('app').innerHTML = `
     <div class="auth-wrap">
@@ -1692,6 +1696,11 @@ function renderAuth() {
           </div>
           <button id="login-btn" class="btn btn-primary" style="width:100%;justify-content:center"
             onclick="doLogin()">כניסה ←</button>
+          ${REVIEWER_GUEST_ACCESS_ENABLED ? `
+          <button type="button" class="btn guest-review-btn" style="width:100%;justify-content:center;margin-top:.55rem"
+            onclick="doGuestLogin()">
+            המשך כאורח לצורכי בדיקה
+          </button>` : ''}
           <div style="text-align:center;margin-top:.7rem">
             <a href="#" onclick="showForgotPassword();return false"
                style="color:var(--muted);font-size:.82rem;text-decoration:underline;cursor:pointer">שכחתי סיסמה</a>
@@ -2191,6 +2200,23 @@ async function doLogin() {
     authBusy(false);
   }
 }
+
+async function doGuestLogin() {
+  if (!REVIEWER_GUEST_ACCESS_ENABLED) return;
+  authBusy(true);
+  try {
+    await auth.signInAnonymously();
+    _gaLogin('guest');
+  } catch (error) {
+    const message = error.code === 'auth/operation-not-allowed'
+      ? 'כניסת אורחים לא הופעלה עדיין בפרויקט Firebase'
+      : 'לא ניתן להיכנס כאורח כרגע — נסה שוב';
+    authErr(message);
+    authBusy(false);
+  }
+}
+
+window.doGuestLogin = doGuestLogin;
 
 /* ── Email verification state ──────────────────────────── */
 const _verifyState = {
