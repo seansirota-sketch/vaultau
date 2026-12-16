@@ -23,6 +23,11 @@ service cloud.firestore {
       }
     }
 
+    match /store_courses/{storeCourseId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
     // Hierarchical topic categorization of questions / clauses (סעיפים).
     // One doc per assignment target with a deterministic id:
     //   "{examId}__{questionId}"              → question-level  (scope 'question')

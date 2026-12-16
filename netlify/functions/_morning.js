@@ -61,8 +61,8 @@ function normalizeCoursePayment(course) {
   return { amount: Math.round(amount * 100) / 100, currency, durationDays };
 }
 
-function createMorningCustomMetadata({ purchaseId, userId, courseId }) {
-  return JSON.stringify({ purchaseId, userId, courseId });
+function createMorningCustomMetadata({ purchaseId, userId, courseId, optionId, planId }) {
+  return JSON.stringify({ purchaseId, userId, courseId, optionId, planId });
 }
 
 function parseMorningCustomMetadata(raw) {
@@ -79,8 +79,10 @@ function parseMorningCustomMetadata(raw) {
   const purchaseId = String(value.purchaseId || '').trim();
   const userId = String(value.userId || value.uid || '').trim();
   const courseId = String(value.courseId || '').trim();
+  const optionId = String(value.optionId || '').trim();
+  const planId = String(value.planId || '').trim();
   if (!purchaseId || !userId || !courseId) return null;
-  return { purchaseId, userId, courseId };
+  return { purchaseId, userId, courseId, ...(optionId ? { optionId } : {}), ...(planId ? { planId } : {}) };
 }
 
 function rawEventBody(event) {
