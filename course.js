@@ -638,6 +638,7 @@ function renderLtiFallback(message) {
         </button>
       </div>
     </div>
+    ${renderGlobalFooter()}
   `;
 }
 
@@ -1614,6 +1615,11 @@ function _gaLogin(method) {
 /* ── BOOTSTRAP ─────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   initAppBootstrap();
+  ensureGlobalFooter();
+  const app = document.getElementById('app');
+  if (app) {
+    new MutationObserver(ensureGlobalFooter).observe(app, { childList: true });
+  }
 
   // Browser Back / Forward
   window.addEventListener('popstate', async (e) => {
@@ -1787,7 +1793,8 @@ function renderAuth() {
         </div>
 
       </div>
-    </div>`;
+    </div>
+    ${renderGlobalFooter()}`;
 
   document.getElementById('l-pass')?.addEventListener('keydown', e => {
     if (e.key === 'Enter') doLogin();
@@ -2423,6 +2430,22 @@ async function doLogout() {
   renderAuth();
 }
 
+function renderGlobalFooter() {
+  return `
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+        <span>© VaultAU — מיזם עצמאי של סטודנטים, אינו פועל מטעם אוניברסיטת תל אביב.</span>
+      </div>
+    </footer>`;
+}
+
+function ensureGlobalFooter() {
+  const app = document.getElementById('app');
+  if (!app || app.querySelector(':scope > .site-footer')) return;
+  app.insertAdjacentHTML('beforeend', renderGlobalFooter());
+}
+
 /* ── NAVBAR ─────────────────────────────────────────────────── */
 function renderNavbar() {
   const displayName = STATE.fireUser?.displayName ||
@@ -2456,6 +2479,7 @@ function renderNavbar() {
       </span>
     </nav>
     <div id="page"></div>
+    ${renderGlobalFooter()}
     <div class="toast-wrap" id="toast-wrap"></div>
     <div class="copy-tip" id="copy-tip">הועתק!</div>`;
 

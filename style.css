@@ -167,6 +167,34 @@ body {
   font-weight: 700; font-size: .75rem;
 }
 
+.site-footer {
+  background: #f8fafc;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  direction: rtl;
+  margin-top: auto;
+}
+.site-footer-inner {
+  width: min(1120px, calc(100% - 2rem));
+  min-height: 58px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem 1rem;
+  flex-wrap: wrap;
+  padding: .65rem 0;
+  text-align: center;
+  font-size: .78rem;
+  line-height: 1.5;
+}
+.site-footer a {
+  color: var(--blue, #2563eb);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 /* ── BUTTONS ─────────────────────────────────────────────── */
 .btn {
   display: inline-flex; align-items: center; gap: .4rem;
@@ -432,6 +460,24 @@ body {
   min-height: 100vh; display: flex;
   align-items: center; justify-content: center;
   background: #0b1f35; padding: 1.2rem;
+}
+
+.auth-wrap + .site-footer {
+  margin-top: -58px;
+  position: relative;
+  z-index: 1;
+}
+
+#app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+#app > #page {
+  flex: 1;
+}
+#app > .site-footer {
+  flex: 0 0 auto;
 }
 .auth-card {
   background: #fff; border-radius: 6px;
