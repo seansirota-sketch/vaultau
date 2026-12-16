@@ -1668,6 +1668,10 @@ const REVIEWER_GUEST_ACCESS_ENABLED = true;
 
 function renderAuth() {
   document.getElementById('app').innerHTML = `
+    <header class="auth-navbar">
+      <span class="auth-navbar-brand">📚 VaultAU</span>
+      <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+    </header>
     <div class="auth-wrap">
       <div class="auth-card">
         <div class="auth-logo">
@@ -1707,6 +1711,9 @@ function renderAuth() {
             onclick="doGuestLogin()">
             המשך כאורח
           </button>` : ''}
+          <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">
+            תקנון ותנאי שימוש
+          </a>
           <div style="text-align:center;margin-top:.7rem">
             <a href="#" onclick="showForgotPassword();return false"
                style="color:var(--muted);font-size:.82rem;text-decoration:underline;cursor:pointer">שכחתי סיסמה</a>
@@ -2435,7 +2442,7 @@ function renderGlobalFooter() {
     <footer class="site-footer">
       <div class="site-footer-inner">
         <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
-        <span>© VaultAU — מיזם עצמאי של סטודנטים, אינו פועל מטעם אוניברסיטת תל אביב.</span>
+        <span>© VaultAU.</span>
       </div>
     </footer>`;
 }
@@ -2469,6 +2476,7 @@ function renderNavbar() {
           </svg>
           <span id="navbar-msg-badge" class="navbar-message-badge" style="display:none"></span>
         </button>
+        <a class="navbar-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
         <div class="navbar-user">
           <div class="av">${displayName[0].toUpperCase()}</div>
           <span>${esc(displayName)}</span>
@@ -2496,6 +2504,10 @@ function _openNavMenu() {
   dropdown.id        = 'nav-dropdown';
   dropdown.className = 'nav-dropdown';
   dropdown.innerHTML = `
+    <a class="nav-dropdown-item" href="/terms" target="_blank" rel="noopener noreferrer">
+      <span>תקנון ותנאי שימוש</span>
+    </a>
+    <div class="nav-dropdown-divider"></div>
     <button class="nav-dropdown-item" onclick="goPrivacy()">
       <span>פרטיות</span>
     </button>
