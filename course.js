@@ -477,8 +477,10 @@ async function doLtiFirstTimePasswordSetup() {
     }
     checkAndShowSurvey();
     renderNavbar();
-    _fetchInitialQuota();
-    _cleanupOrphanedCache();
+    if (!isPurchasesRoute) {
+      _fetchInitialQuota();
+      _cleanupOrphanedCache();
+    }
     history.replaceState({ page: 'home', courseId: null, examId: null }, '');
     renderPage();
   } catch (e) {

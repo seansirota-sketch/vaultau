@@ -115,14 +115,17 @@ body {
   background: rgba(255,255,255,.12);
 }
 .navbar-purchases-link {
-  color: #0b1f35;
-  background: #fff;
+  color: #fff;
+  border: 1px solid rgba(255,255,255,.35);
   border-radius: 6px;
   padding: .38rem .75rem;
   font-size: .8rem;
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: none;
   white-space: nowrap;
+}
+.navbar-purchases-link:hover {
+  background: rgba(255,255,255,.12);
 }
 .navbar-message-btn {
   position: relative;
