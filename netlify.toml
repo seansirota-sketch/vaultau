@@ -31,6 +31,11 @@
   [functions.reports-cleanup]
     schedule = "@daily"
 
+[[redirects]]
+  from = "/terms"
+  to = "/.netlify/functions/public-terms"
+  status = 302
+
 # ── Edge Functions ──
 [[edge_functions]]
   path = "/api/generate-question"

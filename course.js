@@ -638,6 +638,7 @@ function renderLtiFallback(message) {
         </button>
       </div>
     </div>
+    ${renderGlobalFooter()}
   `;
 }
 
@@ -1614,6 +1615,11 @@ function _gaLogin(method) {
 /* ── BOOTSTRAP ─────────────────────────────────────────────── */
 document.addEventListener('DOMContentLoaded', () => {
   initAppBootstrap();
+  ensureGlobalFooter();
+  const app = document.getElementById('app');
+  if (app) {
+    new MutationObserver(ensureGlobalFooter).observe(app, { childList: true });
+  }
 
   // Browser Back / Forward
   window.addEventListener('popstate', async (e) => {
@@ -1662,6 +1668,10 @@ const REVIEWER_GUEST_ACCESS_ENABLED = true;
 
 function renderAuth() {
   document.getElementById('app').innerHTML = `
+    <header class="auth-navbar">
+      <span class="auth-navbar-brand">📚 VaultAU</span>
+      <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+    </header>
     <div class="auth-wrap">
       <div class="auth-card">
         <div class="auth-logo">
@@ -1701,6 +1711,9 @@ function renderAuth() {
             onclick="doGuestLogin()">
             המשך כאורח
           </button>` : ''}
+          <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">
+            תקנון ותנאי שימוש
+          </a>
           <div style="text-align:center;margin-top:.7rem">
             <a href="#" onclick="showForgotPassword();return false"
                style="color:var(--muted);font-size:.82rem;text-decoration:underline;cursor:pointer">שכחתי סיסמה</a>
@@ -1787,7 +1800,8 @@ function renderAuth() {
         </div>
 
       </div>
-    </div>`;
+    </div>
+    ${renderGlobalFooter()}`;
 
   document.getElementById('l-pass')?.addEventListener('keydown', e => {
     if (e.key === 'Enter') doLogin();
@@ -2423,6 +2437,22 @@ async function doLogout() {
   renderAuth();
 }
 
+function renderGlobalFooter() {
+  return `
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+        <span>© VaultAU.</span>
+      </div>
+    </footer>`;
+}
+
+function ensureGlobalFooter() {
+  const app = document.getElementById('app');
+  if (!app || app.querySelector(':scope > .site-footer')) return;
+  app.insertAdjacentHTML('beforeend', renderGlobalFooter());
+}
+
 /* ── NAVBAR ─────────────────────────────────────────────────── */
 function renderNavbar() {
   const displayName = STATE.fireUser?.displayName ||
@@ -2446,6 +2476,7 @@ function renderNavbar() {
           </svg>
           <span id="navbar-msg-badge" class="navbar-message-badge" style="display:none"></span>
         </button>
+        <a class="navbar-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
         <div class="navbar-user">
           <div class="av">${displayName[0].toUpperCase()}</div>
           <span>${esc(displayName)}</span>
@@ -2456,6 +2487,7 @@ function renderNavbar() {
       </span>
     </nav>
     <div id="page"></div>
+    ${renderGlobalFooter()}
     <div class="toast-wrap" id="toast-wrap"></div>
     <div class="copy-tip" id="copy-tip">הועתק!</div>`;
 
@@ -2472,6 +2504,10 @@ function _openNavMenu() {
   dropdown.id        = 'nav-dropdown';
   dropdown.className = 'nav-dropdown';
   dropdown.innerHTML = `
+    <a class="nav-dropdown-item" href="/terms" target="_blank" rel="noopener noreferrer">
+      <span>תקנון ותנאי שימוש</span>
+    </a>
+    <div class="nav-dropdown-divider"></div>
     <button class="nav-dropdown-item" onclick="goPrivacy()">
       <span>פרטיות</span>
     </button>
