@@ -383,6 +383,27 @@ const USERS_SEED = [
   { email: 'admin@admin.com',    password: 'Test1234', displayName: 'מנהל מערכת',       role: 'admin'   },
 ];
 
+const STORE_COURSES_SEED = [{
+  id: 'linear-algebra-1a',
+  title: 'אלגברה לינארית 1א',
+  linkedCourseId: 'linear-algebra-1a',
+  description: 'גישה דיגיטלית לתרגול, מבחנים, פתרונות וסרטוני הסבר.',
+  active: true,
+  order: 0,
+  options: [
+    {
+      id: 'linear-1a-semester',
+      planId: 'linear-1a-semester',
+      title: 'גישה לסמסטר',
+      price: 99,
+      durationDays: 180,
+      features: ['גישה לכל מבחני הקורס', 'פתרונות וסרטוני הסבר', 'גישה למשך 180 ימים'],
+      active: true,
+      order: 0,
+    },
+  ],
+}];
+
 // ── Main ───────────────────────────────────────────────────────────────────
 
 // Seed course topic taxonomies + a few sample topic_assignments, mirroring the
@@ -460,7 +481,7 @@ async function main() {
   // 1. Clear existing data
   console.log('🧹 Clearing existing data...');
   await clearAllAuthUsers();
-  for (const col of ['courses', 'exams', 'users', 'generate_usage', 'question_ratings', 'ai_questions_cache', 'survey_campaigns']) {
+  for (const col of ['courses', 'store_courses', 'exams', 'users', 'generate_usage', 'question_ratings', 'ai_questions_cache', 'survey_campaigns']) {
     await clearCollection(col);
   }
   console.log('   ✓ Done\n');
@@ -471,6 +492,11 @@ async function main() {
     const { id, ...data } = course;
     await setDoc('courses', id, data);
     console.log(`   ✓ ${data.name}`);
+  }
+  for (const course of STORE_COURSES_SEED) {
+    const { id, ...data } = course;
+    await setDoc('store_courses', id, data);
+    console.log(`   ✓ רכישה: ${data.title}`);
   }
 
   // 3. Exams

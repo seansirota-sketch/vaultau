@@ -9,9 +9,10 @@ const {
   getMorningConfig,
   normalizeCoursePayment,
 } = require('./_morning.js');
+const { DEFAULT_COURSE, publicCourse } = require('./store-courses.js');
 
 const ALLOWED_ORIGINS = (process.env.ADMIN_FUNCTION_ORIGINS ||
-  'https://vaultau.netlify.app,http://localhost:8888,http://localhost:5173,http://127.0.0.1:8888'
+  'https://vaultau.co.il,https://www.vaultau.co.il,https://vaultau.netlify.app,http://localhost:8888,http://localhost:5173,http://127.0.0.1:8888'
 ).split(',').map(value => value.trim()).filter(Boolean);
 
 function corsHeaders(origin) {
@@ -68,7 +69,9 @@ exports.handler = async (event) => {
   }
 
   const courseId = String(body.courseId || '').trim();
-  if (!courseId) return json(400, { error: 'courseId is required' }, origin);
+  const storeCourseId = String(body.storeCourseId || '').trim();
+  const optionId = String(body.optionId || '').trim();
+  if (!courseId && !storeCourseId) return json(400, { error: 'courseId or storeCourseId is required' }, origin);
   if (body.termsAccepted !== true) {
     return json(400, { error: 'Terms of Use must be accepted' }, origin);
   }
@@ -88,34 +91,48 @@ exports.handler = async (event) => {
 
   const db = firebaseAdmin.firestore();
   let user;
-  let course;
+  let userExists = false;
+  let course = null;
+  let storeCourse = null;
+  let payment = null;
   try {
-    const [userSnap, courseSnap] = await Promise.all([
-      db.collection('users').doc(caller.uid).get(),
-      db.collection('courses').doc(courseId).get(),
-    ]);
-    if (!userSnap.exists) return json(404, { error: 'User profile not found' }, origin);
-    if (!courseSnap.exists) return json(404, { error: 'Course not found' }, origin);
+    const userSnap = await db.collection('users').doc(caller.uid).get();
+    userExists = userSnap.exists;
     user = userSnap.data() || {};
-    course = courseSnap.data() || {};
+    if (storeCourseId) {
+      const storeSnap = await db.collection('store_courses').doc(storeCourseId).get();
+      storeCourse = publicCourse(
+        storeSnap.exists
+          ? storeSnap
+          : (storeCourseId === DEFAULT_COURSE.id ? DEFAULT_COURSE : null)
+      );
+      if (!storeCourse || !storeCourse.options.some(option => option.id === optionId)) {
+        return json(404, { error: 'Selected purchase option was not found' }, origin);
+      }
+      const selected = storeCourse.options.find(option => option.id === optionId);
+      payment = {
+        amount: selected.price,
+        currency: 'ILS',
+        durationDays: selected.durationDays,
+        title: selected.title,
+        planId: selected.planId,
+      };
+    } else {
+      const courseSnap = await db.collection('courses').doc(courseId).get();
+      if (!courseSnap.exists) return json(404, { error: 'Course not found' }, origin);
+      course = courseSnap.data() || {};
+      payment = normalizeCoursePayment(course);
+      if (course.status !== 'published' || !payment || course.accessSettings?.tier !== 'premium') {
+        return json(409, { error: 'This course is not configured for online purchase' }, origin);
+      }
+    }
   } catch (error) {
     console.error('create-checkout lookup failed:', error);
     return json(500, { error: 'Checkout data lookup failed' }, origin);
   }
 
-  if (user.acceptedTerms !== true) {
-    return json(403, { error: 'Terms of Use have not been accepted' }, origin);
-  }
-  if (course.status !== 'published') {
-    return json(409, { error: 'Course is not available for purchase' }, origin);
-  }
-
-  const payment = normalizeCoursePayment(course);
-  if (!payment || course.accessSettings?.tier !== 'premium') {
-    return json(409, { error: 'This course is not configured for online purchase' }, origin);
-  }
-
-  const activeEntitlement = user.courseAccess && user.courseAccess[courseId];
+  const entitlementCourseId = storeCourse?.linkedCourseId || courseId;
+  const activeEntitlement = user.courseAccess && user.courseAccess[entitlementCourseId];
   const expiresAtMs = activeEntitlement && activeEntitlement.expiresAt && activeEntitlement.expiresAt.toMillis
     ? activeEntitlement.expiresAt.toMillis()
     : 0;
@@ -134,23 +151,59 @@ exports.handler = async (event) => {
   }
 
   const purchaseId = crypto.randomUUID();
-  const metadata = createMorningCustomMetadata({ purchaseId, userId: caller.uid, courseId });
-  const buyerName = String(user.displayName || caller.name || caller.email || 'VaultAU reviewer').trim();
-  const buyerEmail = String(caller.email || user.email || '').trim();
-  const courseName = String(course.name || courseId).trim();
+  const metadata = createMorningCustomMetadata({
+    purchaseId,
+    userId: caller.uid,
+    courseId: entitlementCourseId,
+    optionId,
+    planId: payment.planId || '',
+  });
+  const customer = body.customer || {};
+  const firstName = String(customer.firstName || '').trim();
+  const lastName = String(customer.lastName || '').trim();
+  const phone = String(customer.phone || '').replace(/[^\d]/g, '');
+  const country = String(customer.country || '').trim();
+  const email = String(customer.email || '').trim().toLowerCase();
+  if (!firstName || !lastName || !/^0\d{8,9}$/.test(phone) || !country || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json(400, { error: 'Customer checkout fields are invalid' }, origin);
+  }
+  const buyerName = `${firstName} ${lastName}`.trim();
+  const buyerEmail = email;
+  const courseName = storeCourse?.title || String(course.name || courseId).trim();
   const sessionRef = db.collection('payment_sessions').doc(purchaseId);
 
   try {
+    const profile = {
+      displayName: buyerName,
+      email: caller.email || email,
+      acceptedTerms: true,
+      acceptedTermsAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
+      isGuest: caller.firebase?.sign_in_provider === 'anonymous',
+    };
+    if (!userExists) {
+      Object.assign(profile, {
+        uid: caller.uid,
+        role: 'student',
+        canUploadVideos: false,
+        isPremium: false,
+        subscriptionTier: 'free',
+      });
+    }
+    await db.collection('users').doc(caller.uid).set(profile, { merge: true });
     await sessionRef.set({
       purchaseId,
       provider: 'morning',
       userId: caller.uid,
-      courseId,
+      courseId: entitlementCourseId,
+      storeCourseId: storeCourse?.id || '',
+      optionId,
+      planId: payment.planId || '',
       status: 'pending',
       amount: payment.amount,
       currency: payment.currency,
       accessDurationDays: payment.durationDays,
       termsAcceptedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
+      customer: { firstName, lastName, phone, country, email },
       custom: metadata,
       createdAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
     });
@@ -172,11 +225,14 @@ exports.handler = async (event) => {
       client: {
         name: buyerName || buyerEmail,
         emails: buyerEmail ? [buyerEmail] : [],
+        phone,
+        mobile: phone,
+        country: country === 'ישראל' ? 'IL' : country,
         add: true,
       },
       income: [{
-        catalogNum: courseId,
-        description: courseName,
+        catalogNum: payment.planId || storeCourseId || courseId,
+        description: payment.title ? `${courseName} — ${payment.title}` : courseName,
         quantity: 1,
         price: payment.amount,
         currency: payment.currency,

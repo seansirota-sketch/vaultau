@@ -36,6 +36,11 @@
   to = "/.netlify/functions/public-terms"
   status = 302
 
+[[redirects]]
+  from = "/purchases"
+  to = "/index.html"
+  status = 200
+
 # ── Edge Functions ──
 [[edge_functions]]
   path = "/api/generate-question"

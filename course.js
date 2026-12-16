@@ -653,6 +653,7 @@ async function initAppBootstrap() {
       }
 
       STATE.fireUser = user;
+      const isPurchasesRoute = window.location.pathname === '/purchases';
       const [userData, globalSnap] = await Promise.all([
         STATE.userData || fetchUserData(user.uid, user.email),
         db.collection('settings').doc('global').get().catch(e => {
@@ -706,26 +707,32 @@ async function initAppBootstrap() {
       // ── 1. Consent check ───────────────────────────────────
       // Show if: new user (no terms) OR legacy user (terms accepted but
       // analyticsConsent not yet recorded — undefined means never shown modal)
-      if (needsConsentGate(STATE.userData)) {
+      if (!isPurchasesRoute && needsConsentGate(STATE.userData)) {
         renderConsentModal();
         return; // block until consent is submitted
       }
 
       // ── 2. Survey check ────────────────────────────────────
       // Run in background — don't block initial render
-      checkAndShowSurvey();
-      _getOrCreateSession();
+      if (!isPurchasesRoute) {
+        checkAndShowSurvey();
+        _getOrCreateSession();
+      }
       _gaIdentify();
 
       // ── 2.5 Broadcast messages ────────────────────────────
-      checkAndShowBroadcasts();
+      if (!isPurchasesRoute) checkAndShowBroadcasts();
 
       // ── 3. Normal load ─────────────────────────────────────
       renderNavbar();
       _fetchInitialQuota();
       _cleanupOrphanedCache();
       const hs = history.state;
-      if (hs && hs.page) {
+      if (isPurchasesRoute) {
+        STATE.page = 'purchases';
+        STATE.courseId = null;
+        STATE.examId = null;
+      } else if (hs && hs.page) {
         STATE.page     = hs.page;
         STATE.courseId = hs.courseId || null;
         STATE.examId   = hs.examId   || null;
@@ -742,6 +749,8 @@ async function initAppBootstrap() {
         renderResetPassword(urlParams.get('oobCode'));
       } else if (_ltiBootstrapResult.attempted && !_ltiBootstrapResult.success) {
         renderLtiFallback(_ltiBootstrapResult.error);
+      } else if (window.location.pathname === '/purchases') {
+        renderPublicPurchases();
       } else {
         renderAuth();
       }
@@ -1243,6 +1252,228 @@ window.closeCourseUpgradePaymentPanel = closeCourseUpgradePaymentPanel;
 window.openPurchaseTerms = openPurchaseTerms;
 window.startCourseCheckout = startCourseCheckout;
 
+let _storeCoursesCache = null;
+
+async function fetchStoreCourses() {
+  if (_storeCoursesCache) return _storeCoursesCache;
+  const response = await fetch('/.netlify/functions/store-courses');
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(payload.error || 'לא ניתן לטעון את הקורסים לרכישה');
+  _storeCoursesCache = Array.isArray(payload.courses) ? payload.courses : [];
+  return _storeCoursesCache;
+}
+
+function purchaseOptionCard(course, option) {
+  const features = Array.isArray(option.features) ? option.features : [];
+  return `
+    <article class="purchase-option-card">
+      <div class="purchase-option-eyebrow">${esc(option.planId || '')}</div>
+      <h2>${esc(option.title)}</h2>
+      <div class="purchase-option-price">₪${Number(option.price || 0).toLocaleString('he-IL')}</div>
+      <div class="purchase-option-duration">גישה ל-${esc(option.durationDays)} ימים</div>
+      <ul>${features.map(feature => `<li>${esc(feature)}</li>`).join('')}</ul>
+      <button class="btn btn-primary purchase-option-btn"
+        onclick="openPurchaseCheckout('${esc(course.id)}','${esc(option.id)}')">לרכישה</button>
+    </article>`;
+}
+
+function renderPurchasesShell(content) {
+  return `
+    ${renderPublicHeader()}
+    <main class="purchases-page">${content}</main>
+    ${renderGlobalFooter()}`;
+}
+
+async function renderPublicPurchases() {
+  await renderPurchasesPage(true);
+}
+
+async function renderPurchasesPage(publicOnly = false) {
+  const page = document.getElementById('page');
+  const target = page || document.getElementById('app');
+  if (!target) return;
+  const loading = `<div class="purchases-container">
+    <div class="purchases-heading"><span>רכישות</span><h1>בחר קורס</h1></div>
+    <div class="spinner" style="margin:3rem auto"></div>
+  </div>`;
+  if (page && !publicOnly) page.innerHTML = loading;
+  else {
+    document.getElementById('app').innerHTML = renderPurchasesShell(loading);
+  }
+
+  try {
+    const courses = await fetchStoreCourses();
+    const body = `
+      <div class="purchases-container">
+        <div class="purchases-heading">
+          <span>רכישות</span>
+          <h1>בחר קורס</h1>
+          <p>בחרו קורס כדי לצפות במסלולי הגישה הזמינים ולמעבר לתשלום מאובטח.</p>
+        </div>
+        <div class="purchase-course-grid">
+          ${courses.map(course => `
+            <button class="purchase-course-card" onclick="openPurchaseCourse('${esc(course.id)}')">
+              <span class="purchase-course-icon">📚</span>
+              <strong>${esc(course.title)}</strong>
+              <span>${esc(course.description || 'קורס דיגיטלי')}</span>
+              <small>${course.options.length} מסלולי רכישה זמינים</small>
+            </button>`).join('') || '<div class="empty"><h3>אין קורסים זמינים לרכישה כרגע</h3></div>'}
+        </div>
+      </div>`;
+    if (page && !publicOnly) page.innerHTML = body;
+    else {
+      document.getElementById('app').innerHTML = renderPurchasesShell(body);
+    }
+  } catch (error) {
+    const body = `<div class="purchases-container"><div class="form-error show">${esc(error.message)}</div></div>`;
+    if (page && !publicOnly) page.innerHTML = body;
+    else document.getElementById('app').innerHTML = renderPurchasesShell(body);
+  }
+}
+
+async function openPurchaseCourse(courseId) {
+  const courses = await fetchStoreCourses();
+  const course = courses.find(item => item.id === courseId);
+  if (!course) return;
+  const page = document.getElementById('page');
+  const body = `
+    <div class="purchases-container">
+      <button class="purchase-back-btn" onclick="location.pathname === '/purchases' ? renderPurchasesPage(!document.getElementById('page')) : (location.href='/purchases')">
+        → חזרה לבחירת קורס
+      </button>
+      <div class="purchases-heading">
+        <span>רכישות</span>
+        <h1>${esc(course.title)}</h1>
+        <p>${esc(course.description || '')}</p>
+      </div>
+      <div class="purchase-options-grid">${course.options.map(option => purchaseOptionCard(course, option)).join('')}</div>
+    </div>`;
+  if (page) page.innerHTML = body;
+  else document.getElementById('app').innerHTML = renderPurchasesShell(body);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function openPurchaseCheckout(courseId, optionId) {
+  const courses = await fetchStoreCourses();
+  const course = courses.find(item => item.id === courseId);
+  const option = course?.options.find(item => item.id === optionId);
+  if (!course || !option) return;
+  document.getElementById('purchase-checkout-modal')?.remove();
+  const email = STATE.fireUser?.email || '';
+  const fullName = String(STATE.fireUser?.displayName || STATE.userData?.displayName || '').trim();
+  const [firstName = '', lastName = ''] = fullName.split(/\s+/, 2);
+  const modal = document.createElement('div');
+  modal.id = 'purchase-checkout-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-card purchase-checkout-card" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3>השלמת רכישה</h3>
+        <button class="modal-close" onclick="document.getElementById('purchase-checkout-modal').remove()">✕</button>
+      </div>
+      <div class="purchase-checkout-summary">
+        <span>${esc(course.title)}</span>
+        <strong>${esc(option.title)}</strong>
+        <b>₪${Number(option.price).toLocaleString('he-IL')}</b>
+      </div>
+      <form id="purchase-checkout-form" class="purchase-checkout-form">
+        <div class="form-row">
+          <div class="form-group"><label>שם פרטי *</label><input id="pc-first-name" required value="${esc(firstName)}" autocomplete="given-name"></div>
+          <div class="form-group"><label>שם משפחה *</label><input id="pc-last-name" required value="${esc(lastName)}" autocomplete="family-name"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>טלפון (ללא קידומת) *</label><input id="pc-phone" required inputmode="tel" pattern="0[0-9]{8,9}" autocomplete="tel-national" placeholder="05XXXXXXXX"></div>
+          <div class="form-group"><label>מדינה *</label><input id="pc-country" required value="ישראל" autocomplete="country-name"></div>
+        </div>
+        <div class="form-group"><label>כתובת מייל *</label><input id="pc-email" required type="email" value="${esc(email)}" autocomplete="email"></div>
+        <label class="purchase-terms-check">
+          <input id="pc-terms" type="checkbox">
+          <span>קראתי ואני מאשר/ת את <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון האתר ומדיניות הפרטיות</a></span>
+        </label>
+        <div id="purchase-checkout-error" class="morning-checkout-error" hidden></div>
+        <button id="purchase-checkout-submit" class="btn btn-primary" type="submit" disabled>מעבר לתשלום</button>
+      </form>
+    </div>`;
+  document.body.appendChild(modal);
+  const form = document.getElementById('purchase-checkout-form');
+  form.addEventListener('input', updatePurchaseCheckoutValidity);
+  form.addEventListener('change', updatePurchaseCheckoutValidity);
+  form.addEventListener('submit', event => submitPurchaseCheckout(event, course, option));
+  updatePurchaseCheckoutValidity();
+}
+
+function purchaseCheckoutCustomer() {
+  return {
+    firstName: document.getElementById('pc-first-name')?.value.trim() || '',
+    lastName: document.getElementById('pc-last-name')?.value.trim() || '',
+    phone: document.getElementById('pc-phone')?.value.replace(/[^\d]/g, '') || '',
+    country: document.getElementById('pc-country')?.value.trim() || '',
+    email: document.getElementById('pc-email')?.value.trim().toLowerCase() || '',
+  };
+}
+
+function updatePurchaseCheckoutValidity() {
+  const customer = purchaseCheckoutCustomer();
+  const valid = customer.firstName && customer.lastName
+    && /^0\d{8,9}$/.test(customer.phone)
+    && customer.country
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)
+    && document.getElementById('pc-terms')?.checked === true;
+  const button = document.getElementById('purchase-checkout-submit');
+  if (button) button.disabled = !valid;
+}
+
+async function submitPurchaseCheckout(event, course, option) {
+  event.preventDefault();
+  updatePurchaseCheckoutValidity();
+  const button = document.getElementById('purchase-checkout-submit');
+  const error = document.getElementById('purchase-checkout-error');
+  if (button?.disabled) return;
+  button.disabled = true;
+  button.textContent = 'יוצר דף תשלום...';
+  if (error) { error.hidden = true; error.textContent = ''; }
+  try {
+    let user = STATE.fireUser;
+    if (!user) {
+      const credential = await auth.signInAnonymously();
+      user = credential.user;
+      STATE.fireUser = user;
+    }
+    const response = await fetch('/.netlify/functions/create-checkout', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${await user.getIdToken()}`,
+      },
+      body: JSON.stringify({
+        storeCourseId: course.id,
+        optionId: option.id,
+        termsAccepted: true,
+        customer: purchaseCheckoutCustomer(),
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || `Checkout failed (${response.status})`);
+    const checkoutUrl = new URL(payload.checkoutUrl);
+    if (checkoutUrl.protocol !== 'https:') throw new Error('דף התשלום אינו מאובטח');
+    location.assign(checkoutUrl.toString());
+  } catch (checkoutError) {
+    console.error('purchase checkout failed:', checkoutError);
+    if (error) {
+      error.textContent = checkoutError.code === 'auth/operation-not-allowed'
+        ? 'כניסת אורחים אינה פעילה ב-Firebase Authentication'
+        : (checkoutError.message || 'שגיאה ביצירת התשלום');
+      error.hidden = false;
+    }
+    button.disabled = false;
+    button.textContent = 'מעבר לתשלום';
+    updatePurchaseCheckoutValidity();
+  }
+}
+
+window.openPurchaseCourse = openPurchaseCourse;
+window.openPurchaseCheckout = openPurchaseCheckout;
+
 function renderPremiumLockIcon(title = 'זמין למנויי פרימיום', extraClass = '') {
   const cls = `feature-lock-icon${extraClass ? ' ' + extraClass : ''}`;
   return `<span class="${cls}" title="${esc(title)}" aria-label="${esc(title)}">🔒</span>`;
@@ -1670,7 +1901,10 @@ function renderAuth() {
   document.getElementById('app').innerHTML = `
     <header class="auth-navbar">
       <span class="auth-navbar-brand">📚 VaultAU</span>
-      <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+      <div class="auth-navbar-links">
+        <a href="/purchases">רכישות</a>
+        <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+      </div>
     </header>
     <div class="auth-wrap">
       <div class="auth-card">
@@ -2447,6 +2681,17 @@ function renderGlobalFooter() {
     </footer>`;
 }
 
+function renderPublicHeader() {
+  return `
+    <header class="auth-navbar">
+      <button class="auth-navbar-brand" onclick="location.href='/'">📚 VaultAU</button>
+      <div class="auth-navbar-links">
+        <a href="/purchases">רכישות</a>
+        <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+      </div>
+    </header>`;
+}
+
 function ensureGlobalFooter() {
   const app = document.getElementById('app');
   if (!app || app.querySelector(':scope > .site-footer')) return;
@@ -2477,6 +2722,7 @@ function renderNavbar() {
           <span id="navbar-msg-badge" class="navbar-message-badge" style="display:none"></span>
         </button>
         <a class="navbar-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
+        <a class="navbar-purchases-link" href="/purchases">רכישות</a>
         <div class="navbar-user">
           <div class="av">${displayName[0].toUpperCase()}</div>
           <span>${esc(displayName)}</span>
@@ -2504,6 +2750,9 @@ function _openNavMenu() {
   dropdown.id        = 'nav-dropdown';
   dropdown.className = 'nav-dropdown';
   dropdown.innerHTML = `
+    <a class="nav-dropdown-item" href="/purchases">
+      <span>רכישות</span>
+    </a>
     <a class="nav-dropdown-item" href="/terms" target="_blank" rel="noopener noreferrer">
       <span>תקנון ותנאי שימוש</span>
     </a>
@@ -2566,6 +2815,10 @@ function requireSurveyDone() {
 }
 
 function renderPage() {
+  if (STATE.page === 'purchases') {
+    renderPurchasesPage();
+    return;
+  }
   if (!requireTermsAccepted()) return;
   if (!requireSurveyDone())   return;
   if (STATE.page === 'home')           renderHome();

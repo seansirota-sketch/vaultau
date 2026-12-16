@@ -1699,6 +1699,7 @@ function _applySectionUI(name) {
   if (name === 'manage')      renderManageTable();
   if (name === 'dashboard')   refreshDashboard();
   if (name === 'courses')     renderCoursesList();
+  if (name === 'purchases')   renderStoreCoursesAdmin();
   if (name === 'add-exam')    { populateAllSelects(); _renderAssignedLecturersWidget(); }
   if (name === 'users')       renderUserStats();
   if (name === 'manage-users') renderManageUsers();
@@ -6489,6 +6490,232 @@ async function saveEditCourse() {
     toast('שגיאה בעדכון: ' + e.message, 'error');
     if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = '💾 שמור שינויים'; }
   }
+}
+
+/* ══════════════════════════════════════════════════════════
+   STORE COURSES / PURCHASE OPTIONS
+══════════════════════════════════════════════════════════ */
+
+let _storeAdminCourses = [];
+let _storeEditorOptions = [];
+
+async function renderStoreCoursesAdmin() {
+  const wrap = document.getElementById('store-courses-admin');
+  if (!wrap) return;
+  wrap.innerHTML = '<div class="spinner" style="margin:2rem auto"></div>';
+  try {
+    const snap = await db.collection('store_courses').orderBy('order').get();
+    _storeAdminCourses = snap.docs.map((doc, index) => ({
+      id: doc.id,
+      ...doc.data(),
+      order: Number.isFinite(Number(doc.data().order)) ? Number(doc.data().order) : index,
+    }));
+    if (!_storeAdminCourses.length) {
+      wrap.innerHTML = `
+        <div class="empty" style="padding:2rem">
+          <span class="ei">🛒</span>
+          <h3>אין קורסי רכישה עדיין</h3>
+          <p>הוסף קורס ומסלול רכישה כדי להציג אותם באתר הציבורי.</p>
+          <button class="btn btn-primary" onclick="openStoreCourseEditor()">+ קורס לרכישה</button>
+        </div>`;
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="store-admin-list">
+        ${_storeAdminCourses.sort((a, b) => a.order - b.order).map((course, index) => `
+          <article class="store-admin-card ${course.active === false ? 'inactive' : ''}">
+            <div class="store-admin-card-head">
+              <div>
+                <h3>${esc(course.title || course.id)}</h3>
+                <p>${esc(course.description || '')}</p>
+              </div>
+              <span class="badge ${course.active === false ? '' : 'b-done'}">${course.active === false ? 'לא פעיל' : 'פעיל'}</span>
+            </div>
+            <div class="store-admin-options">
+              ${(Array.isArray(course.options) ? course.options : []).sort((a, b) => Number(a.order) - Number(b.order)).map(option => `
+                <div class="store-admin-option">
+                  <strong>${esc(option.title || option.id)}</strong>
+                  <span>₪${Number(option.price || 0).toLocaleString('he-IL')}</span>
+                  <span>${Number(option.durationDays || 365)} ימים</span>
+                  <span>${option.active === false ? 'לא פעיל' : 'פעיל'}</span>
+                </div>`).join('')}
+            </div>
+            <div class="store-admin-actions">
+              <button class="btn btn-secondary btn-sm" onclick="moveStoreCourse('${esc(course.id)}',-1)" ${index === 0 ? 'disabled' : ''}>↑</button>
+              <button class="btn btn-secondary btn-sm" onclick="moveStoreCourse('${esc(course.id)}',1)" ${index === _storeAdminCourses.length - 1 ? 'disabled' : ''}>↓</button>
+              <button class="btn btn-secondary btn-sm" onclick="toggleStoreCourse('${esc(course.id)}')">${course.active === false ? 'הפעל' : 'השבת'}</button>
+              <button class="btn btn-primary btn-sm" onclick="openStoreCourseEditor('${esc(course.id)}')">עריכה</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteStoreCourse('${esc(course.id)}')">מחיקה</button>
+            </div>
+          </article>`).join('')}
+      </div>`;
+  } catch (error) {
+    wrap.innerHTML = `<div class="form-error show">${esc(error.message)}</div>`;
+  }
+}
+
+function openStoreCourseEditor(courseId) {
+  document.getElementById('store-course-editor')?.remove();
+  const course = _storeAdminCourses.find(item => item.id === courseId) || {
+    id: '',
+    title: '',
+    linkedCourseId: '',
+    description: '',
+    active: true,
+    order: _storeAdminCourses.length,
+    options: [],
+  };
+  _storeEditorOptions = (course.options || []).map((option, index) => ({
+    id: option.id || genId(),
+    title: option.title || '',
+    price: Number(option.price || 0),
+    durationDays: Number(option.durationDays || 365),
+    planId: option.planId || option.id || '',
+    features: Array.isArray(option.features) ? [...option.features] : String(option.features || '').split(/\r?\n/).filter(Boolean),
+    active: option.active !== false,
+    order: Number.isFinite(Number(option.order)) ? Number(option.order) : index,
+  }));
+
+  const modal = document.createElement('div');
+  modal.id = 'store-course-editor';
+  modal.className = 'admin-modal-overlay';
+  modal.innerHTML = `
+    <div class="admin-modal store-course-editor-card">
+      <div style="display:flex;justify-content:space-between;gap:1rem">
+        <h3>${course.id ? 'עריכת קורס רכישה' : 'קורס רכישה חדש'}</h3>
+        <button class="modal-close" onclick="document.getElementById('store-course-editor').remove()">✕</button>
+      </div>
+      <div class="form-group"><label>שם הקורס</label><input id="store-course-title" value="${esc(course.title || '')}"></div>
+      <div class="form-group"><label>מזהה קורס באתר (linkedCourseId)</label><input id="store-course-linked" value="${esc(course.linkedCourseId || '')}" placeholder="מספר/מזהה הקורס לקבלת הגישה"></div>
+      <div class="form-group"><label>תיאור</label><textarea id="store-course-description" rows="3">${esc(course.description || '')}</textarea></div>
+      <label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0 1rem"><input id="store-course-active" type="checkbox" ${course.active !== false ? 'checked' : ''}>קורס פעיל</label>
+      <div class="store-editor-head"><strong>מסלולי רכישה</strong><button class="btn btn-secondary btn-sm" onclick="addStoreOption()">+ מסלול</button></div>
+      <div id="store-editor-options"></div>
+      <div id="store-editor-error" class="form-error"></div>
+      <div style="display:flex;justify-content:flex-end;gap:.6rem;margin-top:1rem">
+        <button class="btn btn-secondary" onclick="document.getElementById('store-course-editor').remove()">ביטול</button>
+        <button class="btn btn-primary" onclick="saveStoreCourse('${esc(course.id)}',${Number(course.order) || 0})">שמירה</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  renderStoreOptionEditors();
+}
+
+function renderStoreOptionEditors() {
+  const wrap = document.getElementById('store-editor-options');
+  if (!wrap) return;
+  wrap.innerHTML = _storeEditorOptions.length
+    ? _storeEditorOptions.sort((a, b) => a.order - b.order).map((option, index) => `
+      <section class="store-option-editor" data-option-index="${index}">
+        <div class="store-option-editor-head">
+          <strong>מסלול ${index + 1}</strong>
+          <label><input type="checkbox" data-field="active" ${option.active ? 'checked' : ''}> פעיל</label>
+          <button class="btn btn-secondary btn-sm" onclick="removeStoreOption(${index})">הסר</button>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>שם המסלול</label><input data-field="title" value="${esc(option.title)}"></div>
+          <div class="form-group"><label>מזהה plan ID</label><input data-field="planId" value="${esc(option.planId)}"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>מחיר בש״ח</label><input data-field="price" type="number" min="1" step="0.01" value="${option.price}"></div>
+          <div class="form-group"><label>משך גישה בימים</label><input data-field="durationDays" type="number" min="1" max="3650" value="${option.durationDays}"></div>
+        </div>
+        <div class="form-group"><label>מה כלול (כל שורה נקודה)</label><textarea data-field="features" rows="4">${esc(option.features.join('\n'))}</textarea></div>
+      </section>`).join('')
+    : '<div style="padding:1rem;color:var(--muted)">אין מסלולים עדיין</div>';
+}
+
+function collectStoreOptionEditors() {
+  return [...document.querySelectorAll('.store-option-editor')].map((row, index) => {
+    const value = field => row.querySelector(`[data-field="${field}"]`)?.value || '';
+    const source = _storeEditorOptions[index] || {};
+    return {
+      id: source.id || genId(),
+      title: value('title').trim(),
+      planId: value('planId').trim() || source.id,
+      price: Number(value('price')),
+      durationDays: Math.floor(Number(value('durationDays'))),
+      features: value('features').split(/\r?\n/).map(item => item.trim()).filter(Boolean),
+      active: row.querySelector('[data-field="active"]')?.checked === true,
+      order: index,
+    };
+  });
+}
+
+function addStoreOption() {
+  _storeEditorOptions = collectStoreOptionEditors();
+  _storeEditorOptions.push({
+    id: genId(), title: '', planId: '', price: 99, durationDays: 365,
+    features: [], active: true, order: _storeEditorOptions.length,
+  });
+  renderStoreOptionEditors();
+}
+
+function removeStoreOption(index) {
+  _storeEditorOptions = collectStoreOptionEditors();
+  _storeEditorOptions.splice(index, 1);
+  _storeEditorOptions.forEach((option, order) => { option.order = order; });
+  renderStoreOptionEditors();
+}
+
+async function saveStoreCourse(existingId, order) {
+  const title = (document.getElementById('store-course-title')?.value || '').trim();
+  const linkedCourseId = (document.getElementById('store-course-linked')?.value || '').trim();
+  const description = (document.getElementById('store-course-description')?.value || '').trim();
+  const active = document.getElementById('store-course-active')?.checked === true;
+  const options = collectStoreOptionEditors();
+  const error = document.getElementById('store-editor-error');
+  const validOptions = options.length && options.every(option =>
+    option.title && option.planId && Number.isFinite(option.price) && option.price > 0
+    && Number.isInteger(option.durationDays) && option.durationDays > 0);
+  if (!title || !linkedCourseId || !validOptions) {
+    if (error) {
+      error.textContent = 'יש למלא שם קורס, מזהה קורס ולפחות מסלול אחד תקין';
+      error.classList.add('show');
+    }
+    return;
+  }
+  const id = existingId || genId();
+  try {
+    await db.collection('store_courses').doc(id).set({
+      title, linkedCourseId, description, active, order,
+      options, updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: adminUser?.email || '',
+    }, { merge: true });
+    toast('קורס הרכישה נשמר', 'success');
+    document.getElementById('store-course-editor')?.remove();
+    await renderStoreCoursesAdmin();
+  } catch (saveError) {
+    if (error) {
+      error.textContent = saveError.message;
+      error.classList.add('show');
+    }
+  }
+}
+
+async function toggleStoreCourse(id) {
+  const course = _storeAdminCourses.find(item => item.id === id);
+  if (!course) return;
+  await db.collection('store_courses').doc(id).update({ active: course.active === false });
+  await renderStoreCoursesAdmin();
+}
+
+async function deleteStoreCourse(id) {
+  if (!confirm('למחוק את קורס הרכישה?')) return;
+  await db.collection('store_courses').doc(id).delete();
+  await renderStoreCoursesAdmin();
+}
+
+async function moveStoreCourse(id, delta) {
+  const ordered = [..._storeAdminCourses].sort((a, b) => a.order - b.order);
+  const index = ordered.findIndex(item => item.id === id);
+  const target = index + delta;
+  if (index < 0 || target < 0 || target >= ordered.length) return;
+  [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+  const batch = db.batch();
+  ordered.forEach((course, order) => batch.update(db.collection('store_courses').doc(course.id), { order }));
+  await batch.commit();
+  await renderStoreCoursesAdmin();
 }
 
 /* ══════════════════════════════════════════════════════════

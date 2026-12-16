@@ -27,6 +27,17 @@ test('Morning custom metadata round-trips purchase identifiers', () => {
   assert.equal(parseMorningCustomMetadata('course-1'), null);
 });
 
+test('Morning custom metadata preserves selected plan identifiers', () => {
+  const metadata = {
+    purchaseId: 'purchase-2',
+    userId: 'user-2',
+    courseId: 'linear-1a',
+    optionId: 'semester',
+    planId: 'linear-semester',
+  };
+  assert.deepEqual(parseMorningCustomMetadata(createMorningCustomMetadata(metadata)), metadata);
+});
+
 test('webhook signatures use HMAC-SHA256 over the raw body', () => {
   const secret = 'test-webhook-secret';
   const body = Buffer.from('{"id":"payment-1","total":99}');

@@ -107,6 +107,10 @@ test('VU-P1: admin can grant video upload permission', async () => {
   }));
 });
 
+test('STORE-01: logged-in student cannot read admin store configuration', async () => {
+  await assertFails(getDoc(doc(aliceDb(), 'store_courses/linear-algebra-1a')));
+});
+
 // ─────────────────────────────── Tier 1 ────────────────────────────────────
 
 test('T1-01: telemetry_t1 write with uid key is denied', async () => {
