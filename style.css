@@ -499,6 +499,19 @@ body {
     padding: .45rem 0;
   }
 }
+
+@media (max-width: 480px) {
+  .auth-wrap {
+    min-height: calc(100vh - 88px);
+    padding-top: .5rem;
+    padding-bottom: .5rem;
+  }
+  .site-footer-inner {
+    min-height: 87px;
+    padding: .35rem 0;
+    font-size: .72rem;
+  }
+}
 .auth-logo { text-align: center; margin-bottom: 1.6rem; }
 .auth-logo .icon { font-size: 2rem; display: block; margin-bottom: .5rem; opacity: .7; }
 .auth-logo h1 { font-size: 1.35rem; color: var(--blue); font-weight: 800; }
