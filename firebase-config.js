@@ -85,6 +85,7 @@ async function fetchUserData(uid, email) {
       studyTimeByCourse: data.studyTimeByCourse || {},
       courseExamLastOpenedAt: data.courseExamLastOpenedAt || {},
       doneExamMeta: data.doneExamMeta || {},
+      multipleChoiceAnswers: data.multipleChoiceAnswers || {},
     };
   }
   // First time — create user doc with email so it is always identifiable in admin
@@ -104,12 +105,13 @@ async function fetchUserData(uid, email) {
     courseExamLastOpenedAt: {},
     doneExamMeta: {},
     freeSubjectAccess: {},
+    multipleChoiceAnswers: {},
     freeVideoAccessByCourse: {},
   };
   try {
     await db.collection('users').doc(uid).set(defaults, { merge: true });
   } catch(e) { console.warn('fetchUserData: could not create user doc', e); }
-  return { ...defaults, courseAccess: {} };
+  return { ...defaults, courseAccess: {}, multipleChoiceAnswers: {} };
 }
 
 const ALLOWED_USER_FIELDS = [
@@ -121,7 +123,8 @@ const ALLOWED_USER_FIELDS = [
   'copyCount', 'lastCopyReset', 'createdAt', 'savedCourses', 'aiQuestions',
   'analyticsConsent', 'consentDate', 'faculty', 'studyYear',
   'dismissedBroadcasts', 'readBroadcasts',
-  'freeSubjectAccess', 'freeVideoAccessByCourse', 'subscriptionTier'
+  'freeSubjectAccess', 'freeVideoAccessByCourse', 'subscriptionTier',
+  'multipleChoiceAnswers'
 ];
 
 async function saveUserData(uid, data) {

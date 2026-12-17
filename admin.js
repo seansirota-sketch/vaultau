@@ -4135,6 +4135,7 @@ function renderPreview() {
           ${q.isBonus
             ? `<span class="bonus-badge">⭐ שאלת בונוס</span>`
             : `שאלה ${q.index || (i + 1)}`}
+          ${q.type === 'multiple-choice' ? '<span class="mc-question-badge">שאלה אמריקאית</span>' : ''}
         </div>
         <div class="pq-actions" style="display:flex;align-items:center;gap:.5rem">
           <label class="bonus-chk-label" title="סמן כשאלת בונוס">
@@ -4150,7 +4151,7 @@ function renderPreview() {
               onchange="toggleAIGen(${i}, this.checked)"> ✨ AI
           </label>
           ${!q.text?.trim() && !q._showIntro ? `<button class="btn btn-sm btn-secondary" onclick="addIntroToPreview(${i})">+ הקדמה</button>` : ''}
-          <button class="btn btn-sm btn-secondary" onclick="addSubToPreview(${i})">+ סעיף</button>
+          ${q.type === 'multiple-choice' ? '' : `<button class="btn btn-sm btn-secondary" onclick="addSubToPreview(${i})">+ סעיף</button>`}
           <label class="btn btn-sm btn-secondary" title="חלץ שאלה וסעיפים מתמונה">
             📷 תמונה ל-AI
             <input type="file" accept="image/png,image/jpeg,image/gif,image/webp"
@@ -4191,6 +4192,7 @@ function renderPreview() {
           ondrop="dropImageIntoQuestionText(event,${i})"
           placeholder="טקסט השאלה כאן...">${esc(q.text)}</textarea>
         <div id="qb-inline-preview-${i}">${renderEditorInlineImagePreview(q.text, q.inlineImages, `qb-${i}`, i, null)}</div>`}
+      ${renderMultipleChoiceEditor(q, i)}
       ${renderClueSection(q.clues, `updateQuestionClue(${i},`)}
     </div>`).join('');
 
@@ -4261,6 +4263,13 @@ function _renderPreviewQuestionCard(q, qi) {
   const emptyNote = (!(q.text && q.text.trim()) && !subs.length)
     ? `<div class="qv-text" style="color:var(--muted);font-style:italic">— אין תוכן לשאלה זו —</div>`
     : '';
+  const multipleChoice = q.type === 'multiple-choice'
+    ? `<div class="mc-preview-options">${(q.options || []).map((option, index) => `
+        <div class="mc-preview-option">
+          <span>${String.fromCharCode(0x05D0 + index)}</span>
+          <div>${_previewFormatText(option)}</div>
+        </div>`).join('')}</div>`
+    : '';
 
   return `<div class="qv-card${isBonus ? ' qv-card-bonus' : ''}">
     <div class="qv-head${isBonus ? ' qv-head-bonus' : ''}">
@@ -4270,6 +4279,7 @@ function _renderPreviewQuestionCard(q, qi) {
       </div>
     </div>
     ${stem}
+    ${multipleChoice}
     ${emptyNote}
     ${partsHtml}
   </div>`;
@@ -4542,6 +4552,83 @@ function addManualQuestion() {
 }
 window.addManualQuestion = addManualQuestion;
 
+function addAmericanQuestion() {
+  const newIndex = parsedQuestions.length + 1;
+  parsedQuestions.push({
+    id: genId(),
+    index: newIndex,
+    type: 'multiple-choice',
+    text: '',
+    subject: '',
+    isBonus: false,
+    timerEnabled: true,
+    subs: [],
+    clues: [],
+    inlineImages: {},
+    options: ['', '', '', ''],
+    correctOptionIndex: 0,
+  });
+  renderPreview();
+  setTimeout(() => {
+    const card = document.getElementById('pqc-' + (newIndex - 1));
+    card?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('qbody-' + (newIndex - 1))?.focus();
+  }, 60);
+  toast('נוספה שאלה אמריקאית — מלא שאלה, אפשרויות ותשובה נכונה', 'success');
+}
+window.addAmericanQuestion = addAmericanQuestion;
+
+function updateMultipleChoiceOption(qi, optionIndex, value) {
+  if (!Array.isArray(parsedQuestions[qi]?.options)) return;
+  parsedQuestions[qi].options[optionIndex] = value;
+}
+
+function setCorrectMultipleChoiceOption(qi, optionIndex) {
+  if (!parsedQuestions[qi]) return;
+  parsedQuestions[qi].correctOptionIndex = Number(optionIndex);
+}
+
+function addMultipleChoiceOption(qi) {
+  const q = parsedQuestions[qi];
+  if (!q || !Array.isArray(q.options) || q.options.length >= 8) return;
+  q.options.push('');
+  renderPreview();
+}
+
+function removeMultipleChoiceOption(qi, optionIndex) {
+  const q = parsedQuestions[qi];
+  if (!q || !Array.isArray(q.options) || q.options.length <= 2) return;
+  q.options.splice(optionIndex, 1);
+  if (q.correctOptionIndex === optionIndex) q.correctOptionIndex = 0;
+  else if (q.correctOptionIndex > optionIndex) q.correctOptionIndex--;
+  renderPreview();
+}
+
+function renderMultipleChoiceEditor(q, qi) {
+  if (q.type !== 'multiple-choice') return '';
+  const options = Array.isArray(q.options) && q.options.length ? q.options : ['', '', '', ''];
+  return `
+    <section class="mc-editor-section">
+      <div class="mc-editor-title">אפשרויות תשובה <small>סמן את התשובה הנכונה</small></div>
+      <div class="mc-editor-options">
+        ${options.map((option, optionIndex) => `
+          <div class="mc-editor-option">
+            <input type="radio" name="mc-correct-${qi}" value="${optionIndex}"
+              ${Number(q.correctOptionIndex) === optionIndex ? 'checked' : ''}
+              onchange="setCorrectMultipleChoiceOption(${qi},${optionIndex})"
+              aria-label="סמן אפשרות ${optionIndex + 1} כנכונה">
+            <span class="mc-editor-letter">${String.fromCharCode(0x05D0 + optionIndex)}</span>
+            <input type="text" value="${esc(option)}" placeholder="תשובה ${optionIndex + 1}"
+              oninput="updateMultipleChoiceOption(${qi},${optionIndex},this.value)">
+            <button type="button" class="btn-icon btn-sm" onclick="removeMultipleChoiceOption(${qi},${optionIndex})"
+              ${options.length <= 2 ? 'disabled' : ''} title="הסר אפשרות">✕</button>
+          </div>`).join('')}
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="addMultipleChoiceOption(${qi})"
+        ${options.length >= 8 ? 'disabled' : ''}>+ אפשרות</button>
+    </section>`;
+}
+
 async function extractQuestionFromImage(input, qi) {
   const file = input?.files?.[0];
   if (input) input.value = '';
@@ -4647,6 +4734,22 @@ async function submitAddExam() {
     const hasSubContent = subs.some(s => String(s.text || '').trim());
     return String(q.text || '').trim() || hasSubContent;
   });
+  const invalidMultipleChoice = questions.find(q =>
+    q.type === 'multiple-choice'
+    && (
+      !Array.isArray(q.options)
+      || q.options.length < 2
+      || q.options.some(option => !String(option || '').trim())
+      || !Number.isInteger(Number(q.correctOptionIndex))
+      || Number(q.correctOptionIndex) < 0
+      || Number(q.correctOptionIndex) >= q.options.length
+    )
+  );
+  if (invalidMultipleChoice) {
+    err.textContent = 'בשאלה אמריקאית יש למלא לפחות שתי אפשרויות ולסמן תשובה נכונה';
+    err.classList.add('show');
+    return;
+  }
   if (!questions.length && !confirm('לא זוהו שאלות. לשמור מבחן ריק?')) return;
 
   const currentQuality = _lastParseQuality || computeParseQuality({
@@ -4751,6 +4854,13 @@ async function submitAddExam() {
       questions: questions.map(q => ({
         id:      q.id || genId(),
         text:    q.text,
+        type:    q.type === 'multiple-choice' ? 'multiple-choice' : 'open',
+        options: q.type === 'multiple-choice'
+          ? (Array.isArray(q.options) ? q.options.map(value => String(value || '').trim()) : [])
+          : [],
+        correctOptionIndex: q.type === 'multiple-choice'
+          ? Math.max(0, Math.min(Number(q.correctOptionIndex) || 0, (q.options?.length || 1) - 1))
+          : null,
         subject: normalizeQuestionSubject(q.subject || ''),
         inlineImages: Object.fromEntries(
           Object.entries(filterInlineImagesForText(q.text, q.inlineImages)).map(([k, v]) => {
