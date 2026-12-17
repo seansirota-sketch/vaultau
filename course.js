@@ -4510,6 +4510,7 @@ function renderStarredTab(exams, starred) {
       </div>
       <div class="qv-text"></div>
       ${qImage ? `<div class="qv-image-wrap align-${qAlign}"><img class="qv-image" src="${qImage}" alt="תמונה לשאלה ${qi + 1}" loading="lazy" referrerpolicy="no-referrer"></div>` : ''}
+      ${renderMultipleChoiceQuestion(q)}
       ${partsHtml}
     </div>`;
   }).join('');
@@ -4987,6 +4988,7 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
 
   const qVideo = videoMap[q.id] || null;
   const qVideoLocked = Boolean(qVideo) && isVideoLockedForCurrentCourse(qVideo.accessTier || 'free');
+  const mcHtml = renderMultipleChoiceQuestion(q);
   return `<div class="qv-card${isBonus ? ' qv-card-bonus' : ''}" id="qc-${q.id}" data-subject="${esc(subject)}" data-subjects="${esc(subjectTags.join('|'))}">
     <div class="qv-head${isBonus ? ' qv-head-bonus' : ''}">
       <div class="qv-head-right">
@@ -5010,10 +5012,114 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
     </div>
     <div class="qv-text"></div>
     ${qImage ? `<div class="qv-image-wrap align-${qAlign}"><img class="qv-image" src="${qImage}" alt="תמונה לשאלה ${qi + 1}" loading="lazy" referrerpolicy="no-referrer"></div>` : ''}
+    ${mcHtml}
     ${renderClueReveal(q.clues, q.id)}
     ${partsHtml}
   </div>`;
 }
+
+function renderMultipleChoiceQuestion(q) {
+  if (q.type !== 'multiple-choice' || !Array.isArray(q.options)) return '';
+  const saved = STATE.userData?.multipleChoiceAnswers?.[q.id] || {};
+  const selected = Number.isInteger(saved.selectedOptionIndex) ? saved.selectedOptionIndex : null;
+  const checked = saved.checkedAt != null;
+  const isCorrect = checked && selected === Number(q.correctOptionIndex);
+  return `
+    <section class="mc-question" id="mc-${esc(q.id)}" data-question-id="${esc(q.id)}">
+      <div class="mc-question-title">בחר תשובה:</div>
+      <div class="mc-options" role="radiogroup" aria-label="אפשרויות תשובה">
+        ${(q.options || []).map((option, index) => `
+          <label class="mc-option ${selected === index ? 'selected' : ''}">
+            <input type="radio" name="mc-answer-${esc(q.id)}" value="${index}"
+              ${selected === index ? 'checked' : ''} onchange="selectMultipleChoiceAnswer('${esc(q.id)}',${index})">
+            <span class="mc-option-letter">${String.fromCharCode(0x05D0 + index)}</span>
+            <span class="mc-option-text">${formatMathText(option || '', null)}</span>
+          </label>`).join('')}
+      </div>
+      <div class="mc-question-actions">
+        <button class="btn btn-primary" type="button" onclick="checkMultipleChoiceAnswer('${esc(q.id)}')" ${selected === null ? 'disabled' : ''}>
+          בדוק תשובה
+        </button>
+        <button class="btn btn-secondary" type="button" onclick="resetMultipleChoiceAnswer('${esc(q.id)}')" ${selected === null ? 'disabled' : ''}>
+          מחק תשובה
+        </button>
+      </div>
+      <div class="mc-answer-result ${checked ? (isCorrect ? 'correct' : 'incorrect') : ''}" ${checked ? '' : 'hidden'}>
+        ${checked ? (isCorrect ? '✓ תשובה נכונה' : '✕ תשובה לא נכונה — אפשר לנסות שוב') : ''}
+      </div>
+    </section>`;
+}
+
+function findMultipleChoiceQuestion(questionId) {
+    for (const exam of STATE.exams[STATE.courseId] || []) {
+      const question = (exam.questions || []).find(item => item.id === questionId);
+      if (question) return question;
+    }
+    return (STATE.examQuestions || []).find(item => item.id === questionId) || null;
+}
+
+function persistMultipleChoiceAnswers(answers) {
+    STATE.userData = { ...(STATE.userData || {}), multipleChoiceAnswers: answers };
+    const uid = STATE.fireUser?.uid;
+    if (uid) saveUserData(uid, { multipleChoiceAnswers: answers })
+      .catch(error => toast('שגיאה בשמירת התשובה: ' + error.message, 'error'));
+}
+
+function updateMultipleChoiceAnswer(questionId, patch) {
+    const answers = { ...(STATE.userData?.multipleChoiceAnswers || {}) };
+    answers[questionId] = { ...(answers[questionId] || {}), ...patch, updatedAt: Date.now() };
+    persistMultipleChoiceAnswers(answers);
+}
+
+function selectMultipleChoiceAnswer(questionId, optionIndex) {
+    updateMultipleChoiceAnswer(questionId, { selectedOptionIndex: Number(optionIndex), checkedAt: null });
+    const section = document.getElementById('mc-' + questionId);
+    if (!section) return;
+    section.querySelectorAll('.mc-option').forEach(label => label.classList.remove('selected', 'correct', 'incorrect'));
+    const selected = section.querySelector(`input[value="${optionIndex}"]`)?.closest('.mc-option');
+    selected?.classList.add('selected');
+    section.querySelector('.mc-question-actions .btn-primary')?.removeAttribute('disabled');
+    section.querySelector('.mc-question-actions .btn-secondary')?.removeAttribute('disabled');
+    const result = section.querySelector('.mc-answer-result');
+    if (result) { result.hidden = true; result.className = 'mc-answer-result'; result.textContent = ''; }
+}
+
+function checkMultipleChoiceAnswer(questionId) {
+    const question = findMultipleChoiceQuestion(questionId);
+    const selected = STATE.userData?.multipleChoiceAnswers?.[questionId]?.selectedOptionIndex;
+    if (!question || !Number.isInteger(selected)) return;
+    const correct = selected === Number(question.correctOptionIndex);
+    updateMultipleChoiceAnswer(questionId, { checkedAt: Date.now(), wasCorrect: correct });
+    const section = document.getElementById('mc-' + questionId);
+    if (!section) return;
+    section.querySelectorAll('.mc-option').forEach((label, index) => {
+      label.classList.toggle('correct', index === Number(question.correctOptionIndex));
+      label.classList.toggle('incorrect', index === selected && !correct);
+    });
+    const result = section.querySelector('.mc-answer-result');
+    if (result) {
+      result.hidden = false;
+      result.className = 'mc-answer-result ' + (correct ? 'correct' : 'incorrect');
+      result.textContent = correct ? '✓ תשובה נכונה' : '✕ תשובה לא נכונה — אפשר לנסות שוב';
+    }
+}
+
+function resetMultipleChoiceAnswer(questionId) {
+    const answers = { ...(STATE.userData?.multipleChoiceAnswers || {}) };
+    delete answers[questionId];
+    persistMultipleChoiceAnswers(answers);
+    const section = document.getElementById('mc-' + questionId);
+    if (!section) return;
+    section.querySelectorAll('input[type="radio"]').forEach(input => { input.checked = false; });
+    section.querySelectorAll('.mc-option').forEach(label => label.classList.remove('selected', 'correct', 'incorrect'));
+    section.querySelectorAll('.mc-question-actions button').forEach(button => { button.disabled = true; });
+    const result = section.querySelector('.mc-answer-result');
+    if (result) { result.hidden = true; result.className = 'mc-answer-result'; result.textContent = ''; }
+}
+
+window.selectMultipleChoiceAnswer = selectMultipleChoiceAnswer;
+window.checkMultipleChoiceAnswer = checkMultipleChoiceAnswer;
+window.resetMultipleChoiceAnswer = resetMultipleChoiceAnswer;
 
 function collectCourseSubjectEntries(exams) {
   const entries = [];
