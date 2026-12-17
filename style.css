@@ -2023,6 +2023,29 @@ mjx-container { direction: ltr; }
   font-size: .7rem;
   font-weight: 700;
 }
+.parse-confidence-badge,
+.parse-source-pages {
+  display: inline-flex;
+  margin-right: .35rem;
+  padding: .15rem .45rem;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  font-size: .7rem;
+  font-weight: 700;
+}
+.parse-confidence-badge.low {
+  background: #fef3c7;
+  color: #92400e;
+}
+.parse-source-pages {
+  background: #f1f5f9;
+  color: #475569;
+}
+.pq-card.pq-review {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px rgba(245,158,11,.12);
+}
 .mc-editor-title {
   display: flex;
   justify-content: space-between;
