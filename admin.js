@@ -223,10 +223,12 @@ function _buildDirectPrompt(filenameHint) {
 • חלץ את כל השאלות ואת כל הסעיפים — אל תדלג, אל תאחד שאלות, אל תקצר טקסט
 • שמור על הנוסח העברי המקורי במדויק, כולל נוסחאות
 • שאלת בונוס → isBonus: true
+• שאלות אמריקאיות: החזר type:"multiple-choice", את כל options[] לפי סדרן, correctOptionIndex כ-0-based רק אם התשובה מסומנת או מופיעה במפתח תשובות; אחרת null.
+• לכל שאלה החזר sourcePages[] (מספרי עמוד שמתחילים ב-1) ו-confidence בין 0 ל-1. הורד confidence כאשר OCR/נוסחה/גבולות השאלה אינם ברורים.
 • אל תכלול הוראות בחינה, לוגו, מספרי עמוד
 
 ════ JSON בלבד — ללא markdown, ללא \`\`\` ════
-{"metadata":{"courseName":"...","lecturers":["..."],"year":${ye},"semester":"${se}","moed":"${me}"},"questions":[{"number":1,"text":"...","isBonus":false,"parts":[{"letter":"א","text":"..."}]}]}`;
+{"metadata":{"courseName":"...","lecturers":["..."],"year":${ye},"semester":"${se}","moed":"${me}"},"questions":[{"number":1,"type":"open","text":"...","isBonus":false,"sourcePages":[1],"confidence":0.98,"parts":[{"letter":"א","text":"..."}]},{"number":2,"type":"multiple-choice","text":"...","options":["...","..."],"correctOptionIndex":null,"sourcePages":[2],"confidence":0.9,"parts":[]}]}`;
 }
 
 function _tokenizeForSimilarity(s) {
@@ -1173,6 +1175,11 @@ function _sampleQuestionsForPrompt(questions, limit = 3) {
   return (questions || []).slice(0, limit).map((q, i) => ({
     number: q.number || q.index || i + 1,
     text: _truncate(q.text || '', 300),
+    type: q.type === 'multiple-choice' ? 'multiple-choice' : 'open',
+    options: Array.isArray(q.options) ? q.options.slice(0, 6) : [],
+    correctOptionIndex: q.correctOptionIndex ?? null,
+    sourcePages: Array.isArray(q.sourcePages) ? q.sourcePages : [],
+    confidence: q.parseConfidence ?? q.confidence ?? null,
     isBonus: q.isBonus === true,
     subject: normalizeQuestionSubject(q.subject || q.topic || ''),
     parts: (q.parts || q.subs || []).slice(0, 3).map((p, pi) => ({
@@ -1283,6 +1290,21 @@ function computeParseQuality(result, context = {}) {
     flags.push('ייתכן LaTeX לא מאוזן ($)');
   }
 
+  questions.forEach((question, index) => {
+    const aiConfidence = Number(question.parseConfidence ?? question.confidence);
+    if (Number.isFinite(aiConfidence) && aiConfidence < 0.72) {
+      score -= Math.min(6, 8 - Math.floor(aiConfidence * 10));
+      flags.push(`שאלה ${index + 1}: ביטחון חילוץ נמוך`);
+    }
+    if (question.type === 'multiple-choice' && (
+      !Array.isArray(question.options) || question.options.length < 2 ||
+      question.options.some(option => !String(option || '').trim())
+    )) {
+      score -= 10;
+      flags.push(`שאלה ${index + 1}: אפשרויות אמריקאיות חסרות`);
+    }
+  });
+
   const filenameInfo = _parseFilenameHint(context.filenameHint || '');
   if (filenameInfo.year && metadata.year && Number(filenameInfo.year) !== Number(metadata.year)) {
     score -= 7;
@@ -1326,6 +1348,11 @@ async function saveParseExample(exam, opts = {}) {
     questions: (exam.questions || []).map((q, i) => ({
       number: q.index || i + 1,
       text: q.text || '',
+      type: q.type || 'open',
+      options: Array.isArray(q.options) ? q.options : [],
+      correctOptionIndex: q.correctOptionIndex ?? null,
+      sourcePages: Array.isArray(q.sourcePages) ? q.sourcePages : [],
+      confidence: q.parseConfidence ?? null,
       isBonus: q.isBonus === true,
       parts: (q.subs || []).map(s => ({ letter: s.label || '', text: s.text || '' })),
     })),
@@ -2686,7 +2713,7 @@ async function renderPdfToBase64Images(file, maxPages = 15) {
   for (let i = 1; i <= total; i++) {
     showSpinner(`🖼️ מעבד עמוד ${i}/${total}...`);
     const page    = await pdf.getPage(i);
-    const scale   = 2.0;                  // ~200 DPI equivalent
+    const scale   = 2.75;                 // ~275 DPI for small Hebrew/math glyphs
     const viewport = page.getViewport({ scale });
     const canvas  = document.createElement('canvas');
     canvas.width  = viewport.width;
@@ -2694,7 +2721,7 @@ async function renderPdfToBase64Images(file, maxPages = 15) {
     const ctx = canvas.getContext('2d');
     await page.render({ canvasContext: ctx, viewport }).promise;
     // toDataURL gives "data:image/jpeg;base64,..."
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.90);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
     images.push(dataUrl.split(',')[1]);   // strip the prefix, keep base64 only
   }
   return images;
@@ -2921,6 +2948,17 @@ function _normalizeResult(parsed) {
       subject: normalizeQuestionSubject(q.subject || q.topic || ''),
       inlineImages: {},
       isBonus: bonus,
+      type: q.type === 'multiple-choice' || Array.isArray(q.options) ? 'multiple-choice' : 'open',
+      options: Array.isArray(q.options) ? q.options.map(value => String(value || '').trim()).filter(Boolean) : [],
+      correctOptionIndex: q.correctOptionIndex == null
+        ? null
+        : (Number.isInteger(Number(q.correctOptionIndex)) ? Number(q.correctOptionIndex) : null),
+      sourcePages: Array.isArray(q.sourcePages)
+        ? q.sourcePages.map(Number).filter(page => Number.isInteger(page) && page > 0)
+        : [],
+      parseConfidence: Number.isFinite(Number(q.confidence))
+        ? Math.max(0, Math.min(1, Number(q.confidence)))
+        : null,
       subs:    (q.parts || []).map((p, pi) => ({
         id:    genId(),
         ...normalizeSubEntry({
@@ -2997,10 +3035,13 @@ function chunkExamText(fullText, { maxChars = CHUNK_TEXT_MAX_CHARS } = {}) {
 }
 
 /** Group rendered page images into fixed-size page chunks. */
-function chunkImages(images, { pagesPerChunk = CHUNK_VISION_PAGES_PER } = {}) {
+function chunkImages(images, { pagesPerChunk = CHUNK_VISION_PAGES_PER, overlapPages = 1 } = {}) {
   const chunks = [];
-  for (let i = 0; i < images.length; i += pagesPerChunk) {
-    chunks.push({ images: images.slice(i, i + pagesPerChunk), startPage: i + 1 });
+  const step = Math.max(1, pagesPerChunk - overlapPages);
+  for (let i = 0; i < images.length; i += step) {
+    const slice = images.slice(i, i + pagesPerChunk);
+    chunks.push({ images: slice, startPage: i + 1 });
+    if (i + slice.length >= images.length) break;
   }
   return chunks;
 }
@@ -3081,7 +3122,15 @@ async function parseChunk(mode, chunk, ctx) {
   const data = await callClaudeViaEdge([{ role: 'user', content }], {
     spinnerLabel: `🤖 מנתח קטע ${ctx.chunkIndex}/${ctx.chunkCount} —`,
   });
-  return { questions: data.questions || [], model: data.model || null };
+  const questions = data.questions || [];
+  if (mode === 'vision' && chunk.startPage) {
+    questions.forEach(question => {
+      if (!Array.isArray(question.sourcePages) || !question.sourcePages.length) {
+        question.sourcePages = [chunk.startPage];
+      }
+    });
+  }
+  return { questions, model: data.model || null };
 }
 
 /** Join a continued question's tail onto its head without duplicating text. */
@@ -4129,13 +4178,17 @@ function renderPreview() {
   parsedQuestions.forEach((q, i) => { if (!q.index) q.index = i + 1; });
 
   grid.innerHTML = parsedQuestions.map((q, i) => `
-    <div class="pq-card${q.isBonus ? ' pq-bonus' : ''}" id="pqc-${i}">
+    <div class="pq-card${q.isBonus ? ' pq-bonus' : ''}${Number(q.parseConfidence) < 0.72 ? ' pq-review' : ''}" id="pqc-${i}">
       <div class="pq-header">
         <div class="pq-num">
           ${q.isBonus
             ? `<span class="bonus-badge">⭐ שאלת בונוס</span>`
             : `שאלה ${q.index || (i + 1)}`}
           ${q.type === 'multiple-choice' ? '<span class="mc-question-badge">שאלה אמריקאית</span>' : ''}
+          ${Number.isFinite(Number(q.parseConfidence))
+            ? `<span class="parse-confidence-badge ${Number(q.parseConfidence) < 0.72 ? 'low' : ''}">AI ${Math.round(Number(q.parseConfidence) * 100)}%</span>`
+            : ''}
+          ${q.sourcePages?.length ? `<span class="parse-source-pages">עמ׳ ${esc(q.sourcePages.join(','))}</span>` : ''}
         </div>
         <div class="pq-actions" style="display:flex;align-items:center;gap:.5rem">
           <label class="bonus-chk-label" title="סמן כשאלת בונוס">
@@ -4740,6 +4793,7 @@ async function submitAddExam() {
       !Array.isArray(q.options)
       || q.options.length < 2
       || q.options.some(option => !String(option || '').trim())
+      || q.correctOptionIndex == null
       || !Number.isInteger(Number(q.correctOptionIndex))
       || Number(q.correctOptionIndex) < 0
       || Number(q.correctOptionIndex) >= q.options.length
@@ -4859,7 +4913,13 @@ async function submitAddExam() {
           ? (Array.isArray(q.options) ? q.options.map(value => String(value || '').trim()) : [])
           : [],
         correctOptionIndex: q.type === 'multiple-choice'
-          ? Math.max(0, Math.min(Number(q.correctOptionIndex) || 0, (q.options?.length || 1) - 1))
+          ? (q.correctOptionIndex == null ? null : Math.max(0, Math.min(Number(q.correctOptionIndex), (q.options?.length || 1) - 1)))
+          : null,
+        sourcePages: Array.isArray(q.sourcePages)
+          ? q.sourcePages.map(Number).filter(page => Number.isInteger(page) && page > 0)
+          : [],
+        parseConfidence: Number.isFinite(Number(q.parseConfidence))
+          ? Math.max(0, Math.min(1, Number(q.parseConfidence)))
           : null,
         subject: normalizeQuestionSubject(q.subject || ''),
         inlineImages: Object.fromEntries(

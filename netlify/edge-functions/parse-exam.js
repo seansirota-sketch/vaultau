@@ -59,6 +59,29 @@ const EXAM_TOOL = {
             text:    { type: 'string' },
             subject: { type: ['string', 'null'] },
             isBonus: { type: 'boolean' },
+            type: {
+              type: 'string',
+              enum: ['open', 'multiple-choice'],
+              description: 'Use multiple-choice only when the question presents answer choices and a student must select one.',
+            },
+            options: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Answer choices in their displayed order. Preserve text and LaTeX.',
+            },
+            correctOptionIndex: {
+              type: ['number', 'null'],
+              description: 'Zero-based correct option index only when explicitly visible in the source or answer key; otherwise null.',
+            },
+            sourcePages: {
+              type: 'array',
+              items: { type: 'number' },
+              description: 'One-based source page numbers where this question appears.',
+            },
+            confidence: {
+              type: 'number',
+              description: 'Extraction confidence from 0 to 1.',
+            },
             parts: {
               type: 'array',
               items: {
