@@ -6515,7 +6515,24 @@ function openEditCourse(id) {
         </div>
         <div class="form-group"><label>כותרת ההצעה</label><input id="edit-course-promotion-title" value="${esc(accessSettings.promotion.title)}" placeholder="גשו לכל פתרונות הקורס"></div>
         <div class="form-group"><label>תת-כותרת</label><textarea id="edit-course-promotion-subtitle" rows="2">${esc(accessSettings.promotion.subtitle)}</textarea></div>
-        <div class="form-group"><label>קישור לתמונה (אופציונלי)</label><input id="edit-course-promotion-image" type="url" value="${esc(accessSettings.promotion.imageUrl)}" placeholder="https://..."></div>
+        <div class="form-group">
+          <label>תמונת הצעה</label>
+          <input id="edit-course-promotion-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+            onchange="previewPromotionImage(this)">
+          <input id="edit-course-promotion-image" type="hidden" value="${esc(accessSettings.promotion.imageUrl)}">
+          <small id="edit-course-promotion-image-status" style="color:var(--muted)">
+            ${accessSettings.promotion.imageUrl ? 'קיימת תמונה שמורה' : 'JPG, PNG, WebP או GIF עד 5MB'}
+          </small>
+          <div id="edit-course-promotion-image-preview" style="margin-top:.5rem;${accessSettings.promotion.imageUrl ? '' : 'display:none'}">
+            <img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
+              style="display:block;max-width:100%;max-height:180px;border-radius:8px">
+          </div>
+          <button id="edit-course-promotion-image-remove" type="button" class="btn btn-danger btn-sm"
+            style="margin-top:.45rem" onclick="removePromotionImage()"
+            ${accessSettings.promotion.imageUrl ? '' : 'disabled'}>
+            הסר תמונה
+          </button>
+        </div>
         <div class="form-group"><label>נקודות יתרון — כל שורה נקודה</label><textarea id="edit-course-promotion-bullets" rows="4">${esc(accessSettings.promotion.bullets.join('\n'))}</textarea></div>
       </div>
 
@@ -6557,6 +6574,49 @@ function openEditCourse(id) {
   modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
 }
 
+function removePromotionImage() {
+  const hidden = document.getElementById('edit-course-promotion-image');
+  const preview = document.getElementById('edit-course-promotion-image-preview');
+  const status = document.getElementById('edit-course-promotion-image-status');
+  const file = document.getElementById('edit-course-promotion-image-file');
+  const remove = document.getElementById('edit-course-promotion-image-remove');
+  if (hidden) hidden.value = '';
+  if (file) file.value = '';
+  if (preview) {
+    preview.style.display = 'none';
+    const image = preview.querySelector('img');
+    if (image) image.src = '';
+  }
+  if (status) status.textContent = 'התמונה תוסר בעת השמירה';
+  if (remove) remove.disabled = true;
+}
+
+function previewPromotionImage(input) {
+  const file = input?.files?.[0];
+  const preview = document.getElementById('edit-course-promotion-image-preview');
+  const remove = document.getElementById('edit-course-promotion-image-remove');
+  const status = document.getElementById('edit-course-promotion-image-status');
+  if (!file || !preview) return;
+  if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+    input.value = '';
+    if (status) status.textContent = 'נא לבחור תמונה עד 5MB';
+    return;
+  }
+  let image = preview.querySelector('img');
+  if (!image) {
+    image = document.createElement('img');
+    image.alt = 'תצוגה מקדימה';
+    image.style.cssText = 'display:block;max-width:100%;max-height:180px;border-radius:8px';
+    preview.appendChild(image);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  image.onload = () => URL.revokeObjectURL(objectUrl);
+  image.src = objectUrl;
+  preview.style.display = 'block';
+  if (remove) remove.disabled = false;
+  if (status) status.textContent = 'התמונה החדשה תועלה בעת השמירה';
+}
+
 function selectCourseIcon(btn, icon) {
   document.querySelectorAll('.icon-pick-btn').forEach(b => b.classList.remove('selected'));
   btn.classList.add('selected');
@@ -6572,6 +6632,27 @@ async function saveEditCourse() {
   const creditsRaw  = document.getElementById('edit-course-credits').value.trim();
   const creditPoints = parseFloat(creditsRaw);
   const tier = document.getElementById('edit-course-tier')?.value || 'free';
+  const promotionImageInput = document.getElementById('edit-course-promotion-image-file');
+  let promotionImageUrl = document.getElementById('edit-course-promotion-image')?.value || '';
+  if (promotionImageInput?.files?.[0]) {
+    const file = promotionImageInput.files[0];
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      toast('התמונה חייבת להיות עד 5MB בפורמט תמונה', 'error');
+      return;
+    }
+    const status = document.getElementById('edit-course-promotion-image-status');
+    if (status) status.textContent = 'מעלה תמונה...';
+    try {
+      const safeName = sanitizeStorageFileName(file.name);
+      const ref = storage.ref(`course-promotions/${id}/${Date.now()}-${safeName}`);
+      await ref.put(file);
+      promotionImageUrl = await ref.getDownloadURL();
+    } catch (uploadError) {
+      toast('שגיאה בהעלאת תמונת ההצעה: ' + uploadError.message, 'error');
+      return;
+    }
+  }
+
   const accessSettings = normalizeCourseAccessSettings({
     tier,
     freeLimits: {
@@ -6588,7 +6669,7 @@ async function saveEditCourse() {
       badge: document.getElementById('edit-course-promotion-badge')?.value || '',
       title: document.getElementById('edit-course-promotion-title')?.value || '',
       subtitle: document.getElementById('edit-course-promotion-subtitle')?.value || '',
-      imageUrl: document.getElementById('edit-course-promotion-image')?.value || '',
+      imageUrl: promotionImageUrl,
       bullets: parsePromotionBullets(document.getElementById('edit-course-promotion-bullets')?.value || ''),
       buttonText: document.getElementById('edit-course-promotion-button')?.value || 'המשך לרכישה',
     },
