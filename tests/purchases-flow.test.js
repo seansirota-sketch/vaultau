@@ -108,6 +108,7 @@ test('premium course can point directly to a store plan ID', () => {
   assert.match(courseSource, /option\.planId === planId/);
   assert.match(courseSource, /openCoursePromotionModal/);
   assert.match(courseSource, /continueCoursePurchase/);
+  assert.match(courseSource, /sanitizePromotionHtml/);
 });
 
 test('admin purchase management shows and cancels course entitlements', () => {
