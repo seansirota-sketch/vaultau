@@ -21,6 +21,8 @@ test('admin can configure free preview minutes', () => {
   assert.match(course, /va-preview-minutes/);
   assert.match(admin, /previewSeconds: Math\.round\(previewMinutes \* 60\)/);
   assert.match(course, /previewSeconds: Math\.round\(previewMinutes \* 60\)/);
+  assert.match(admin, /existing\.previewSeconds \?\? 0/);
+  assert.match(course, /existing\.previewSeconds \?\? 0/);
 });
 
 test('premium preview paywall has visible purchase CTA', () => {

@@ -4776,7 +4776,7 @@ function hydrateExamVideoButtons(page, questions, videoMap) {
       .some(button => button.dataset.entityId === entityId);
     if (exists) return;
     actions.insertAdjacentHTML('beforeend',
-      `<button class="qv-btn qv-video-btn" data-lib="${esc(video.libraryId)}" data-vid="${esc(video.videoId)}" data-title="${esc(video.title || 'פתרון מוצג')}" data-entity-id="${esc(entityId)}" data-entity-label="${esc(label)}" data-access-tier="${esc(video.accessTier || 'free')}" data-preview-seconds="${Number(video.previewSeconds) || 60}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>`
+      `<button class="qv-btn qv-video-btn" data-lib="${esc(video.libraryId)}" data-vid="${esc(video.videoId)}" data-title="${esc(video.title || 'פתרון מוצג')}" data-entity-id="${esc(entityId)}" data-entity-label="${esc(label)}" data-access-tier="${esc(video.accessTier || 'free')}" data-preview-seconds="${Number.isFinite(Number(video.previewSeconds)) ? Math.max(0, Number(video.previewSeconds)) : 0}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>`
     );
   };
 
@@ -4888,7 +4888,7 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
             <button class="qv-btn" onclick="copyById('${sCopyId}',event)" title="העתק LaTeX">${copySVG}</button>
             ${sAllowAI && canGenerate ? `<button class="qv-btn" onclick="openGeminiModal('${s.id}','sub')" title="צור סעיף דומה">✨</button>` : ''}
             ${renderTimerControl(s.id, `סעיף ${rawLabel}`)}
-            ${sVideo ? `<button class="qv-btn qv-video-btn" data-lib="${esc(sVideo.libraryId)}" data-vid="${esc(sVideo.videoId)}" data-title="${esc(sVideo.title || 'פתרון מוצג')}" data-entity-id="${esc(s.id)}" data-entity-label="${esc('שאלה ' + (qi + 1) + ' ' + rawLabel)}" data-access-tier="${esc(sVideo.accessTier || 'free')}" data-preview-seconds="${Number(sVideo.previewSeconds) || 60}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>${sVideoLocked ? renderPremiumLockIcon('צפייה מוגבלת בדקה חינם') : ''}` : ''}
+            ${sVideo ? `<button class="qv-btn qv-video-btn" data-lib="${esc(sVideo.libraryId)}" data-vid="${esc(sVideo.videoId)}" data-title="${esc(sVideo.title || 'פתרון מוצג')}" data-entity-id="${esc(s.id)}" data-entity-label="${esc('שאלה ' + (qi + 1) + ' ' + rawLabel)}" data-access-tier="${esc(sVideo.accessTier || 'free')}" data-preview-seconds="${Number.isFinite(Number(sVideo.previewSeconds)) ? Math.max(0, Number(sVideo.previewSeconds)) : 0}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>${sVideoLocked ? renderPremiumLockIcon('תצוגה מקדימה חינם לפי הגדרת הסרטון') : ''}` : ''}
             ${(_canUploadVideo && examId) ? `<button class="qv-btn qv-video-upload-btn" data-exam-id="${esc(examId)}" data-question-id="${esc(s.id)}" data-entity-label="${esc(((examTitle ? examTitle + ' — ' : '') + 'שאלה ' + (qi + 1) + ' סעיף ' + (s.letter || String.fromCharCode(0x05D0 + si))))}" onclick="openLecturerVideoUploadFromBtn(this)" title="העלה סרטון להסבר">${videoUploadSVG}</button>` : ''}
           </div>
         </div>
@@ -4920,7 +4920,7 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
         <button class="qv-btn" onclick="copyById('${qCopyId}',event)" title="העתק LaTeX">${copySVG}</button>
         ${q.allowAIGen === true && canGenerate ? `<button class="qv-btn" onclick="openGeminiModal('${q.id}','question')" title="צור שאלה דומה">✨</button>` : ''}
         ${renderTimerControl(q.id, `שאלה ${qi + 1}`)}
-        ${qVideo ? `<button class="qv-btn qv-video-btn" data-lib="${esc(qVideo.libraryId)}" data-vid="${esc(qVideo.videoId)}" data-title="${esc(qVideo.title || 'פתרון מוצג')}" data-entity-id="${esc(q.id)}" data-entity-label="${esc('שאלה ' + (qi + 1))}" data-access-tier="${esc(qVideo.accessTier || 'free')}" data-preview-seconds="${Number(qVideo.previewSeconds) || 60}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>${qVideoLocked ? renderPremiumLockIcon('צפייה מוגבלת בדקה חינם') : ''}` : ''}
+        ${qVideo ? `<button class="qv-btn qv-video-btn" data-lib="${esc(qVideo.libraryId)}" data-vid="${esc(qVideo.videoId)}" data-title="${esc(qVideo.title || 'פתרון מוצג')}" data-entity-id="${esc(q.id)}" data-entity-label="${esc('שאלה ' + (qi + 1))}" data-access-tier="${esc(qVideo.accessTier || 'free')}" data-preview-seconds="${Number.isFinite(Number(qVideo.previewSeconds)) ? Math.max(0, Number(qVideo.previewSeconds)) : 0}" onclick="openVideoModalFromBtn(this)" title="צפה בסרטון פתרון">${videoSVG}</button>${qVideoLocked ? renderPremiumLockIcon('תצוגה מקדימה חינם לפי הגדרת הסרטון') : ''}` : ''}
         ${(_canUploadVideo && examId) ? `<button class="qv-btn qv-video-upload-btn" data-exam-id="${esc(examId)}" data-question-id="${esc(q.id)}" data-entity-label="${esc(((examTitle ? examTitle + ' — ' : '') + 'שאלה ' + (qi + 1)))}" onclick="openLecturerVideoUploadFromBtn(this)" title="העלה סרטון להסבר">${videoUploadSVG}</button>` : ''}
       </div>
     </div>
@@ -6735,7 +6735,8 @@ function openVideoModalFromBtn(btn) {
   const entityId = btn?.dataset?.entityId || '';
   const entityLabel = btn?.dataset?.entityLabel || '';
   const accessTier = (btn?.dataset?.accessTier || 'free') === 'premium' ? 'premium' : 'free';
-  const previewSeconds = Math.max(0, Math.floor(Number(btn?.dataset?.previewSeconds) || 60));
+  const previewRaw = Number(btn?.dataset?.previewSeconds);
+  const previewSeconds = Number.isFinite(previewRaw) ? Math.max(0, Math.floor(previewRaw)) : 0;
   const premiumPreview = isVideoPreviewLimited(accessTier);
   if (accessTier === 'premium' && !isPremiumUnlockedForCourse()) {
     const maxVideos = getCourseFreeLimit('maxVideoOpens');
@@ -6760,7 +6761,7 @@ function openVideoModalFromBtn(btn) {
       }
     }
   }
-  openVideoModal(libraryId, videoId, title, entityId, entityLabel, premiumPreview ? previewSeconds : 0);
+  openVideoModal(libraryId, videoId, title, entityId, entityLabel, premiumPreview ? previewSeconds : null);
 }
 
 let _videoModalEscHandler = null;
@@ -6790,14 +6791,15 @@ function closeVideoModal() {
   }
 }
 
-function openVideoModal(libraryId, videoId, title, entityId = '', entityLabel = '', previewSeconds = 0) {
+function openVideoModal(libraryId, videoId, title, entityId = '', entityLabel = '', previewSeconds = null) {
   closeVideoModal();
   // Validate IDs — only allow alphanumeric + hyphens (no injection)
   const safeLib = String(libraryId).replace(/[^a-zA-Z0-9\-]/g, '');
   const safeVid = String(videoId).replace(/[^a-zA-Z0-9\-]/g, '');
   if (!safeLib || !safeVid) { toast('מזהה סרטון לא תקין', 'error'); return; }
   const embedUrl = `https://player.mediadelivery.net/embed/${safeLib}/${safeVid}?autoplay=false&preload=true&showSpeed=true&playsinline=true&rememberPosition=false`;
-  const directPlayUrl = previewSeconds > 0 ? '' : `https://video.bunnycdn.com/play/${safeLib}/${safeVid}`;
+  const previewLimited = previewSeconds !== null;
+  const directPlayUrl = previewLimited ? '' : `https://video.bunnycdn.com/play/${safeLib}/${safeVid}`;
 
   const overlay = document.createElement('div');
   overlay.id = 'video-modal';
@@ -6831,11 +6833,13 @@ function openVideoModal(libraryId, videoId, title, entityId = '', entityLabel = 
           allowfullscreen
           title="${esc(title || 'סרטון פתרון')}"
         ></iframe>
-        ${previewSeconds > 0 ? `
-          <div class="video-preview-paywall" id="video-preview-paywall" hidden>
+        ${previewLimited ? `
+          <div class="video-preview-paywall" id="video-preview-paywall" ${previewSeconds > 0 ? 'hidden' : ''}>
             <div class="video-preview-paywall-icon">🔒</div>
             <h3>המשך הסרטון זמין למנויי פרימיום</h3>
-            <p>צפית ב-${Math.max(1, Math.ceil(previewSeconds / 60))} דקות התצוגה. לרכישת גישה מלאה לקורס ולסרטון:</p>
+            <p>${previewSeconds > 0
+              ? `צפית ב-${Math.max(1, Math.ceil(previewSeconds / 60))} דקות התצוגה. `
+              : ''}לרכישת גישה מלאה לקורס ולסרטון:</p>
             <button class="btn btn-primary" onclick="closeVideoModal();openCourseUpgradeModal()">רכישת פרימיום</button>
           </div>` : ''}
       </div>
@@ -6847,7 +6851,7 @@ function openVideoModal(libraryId, videoId, title, entityId = '', entityLabel = 
   };
   document.addEventListener('keydown', _videoModalEscHandler);
   document.body.appendChild(overlay);
-  if (previewSeconds > 0) {
+  if (previewLimited && previewSeconds > 0) {
     setupPremiumVideoPreview(previewSeconds);
   }
 }
@@ -7054,7 +7058,7 @@ async function openVideoAttachModal(entityId, entityLabel) {
         <div>
           <label style="font-size:.85rem;color:var(--muted);display:block;margin-bottom:.3rem">דקות תצוגה חינם</label>
           <input id="va-preview-minutes" type="number" min="0" max="120" step="0.5"
-            value="${Math.max(0, Number(existing.previewSeconds ?? 60) / 60)}"
+            value="${Math.max(0, Number(existing.previewSeconds ?? 0) / 60)}"
             style="width:100%;box-sizing:border-box;padding:.5rem .7rem;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem;font-family:inherit">
         </div>
         <div id="va-err" style="color:#ef4444;font-size:.85rem;display:none"></div>

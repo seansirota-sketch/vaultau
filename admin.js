@@ -7991,7 +7991,7 @@ async function openVideoAttachAdminModal(entityId, entityLabel) {
         <div>
           <label style="font-size:.85rem;color:var(--muted);display:block;margin-bottom:.3rem">דקות תצוגה חינם</label>
           <input id="vaa-preview-minutes" type="number" min="0" max="120" step="0.5"
-            value="${Math.max(0, Number(existing.previewSeconds ?? 60) / 60)}"
+            value="${Math.max(0, Number(existing.previewSeconds ?? 0) / 60)}"
             style="width:100%;box-sizing:border-box;padding:.5rem .7rem;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem;font-family:inherit">
           <small style="color:var(--muted);font-size:.76rem">חל רק על סרטון פרימיום. 0 מציג את חלון הרכישה מיד.</small>
         </div>
