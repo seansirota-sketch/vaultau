@@ -9,6 +9,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>פאנל ניהול — VaultAU</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#003d7a">
 <link rel="stylesheet" href="style.css">
 
 <!-- Google Analytics -->
@@ -951,6 +953,21 @@
         <div class="sec-header">
           <h2 class="sec-title">📄 תנאי שימוש</h2>
           <button class="btn btn-secondary btn-sm" onclick="renderLegalSection()">&#x1F504; רענן</button>
+        </div>
+        <div class="ac">
+          <div class="ac-title">אייקון האתר (Favicon)</div>
+          <div style="padding:1rem">
+            <div id="favicon-current" style="color:var(--muted);margin-bottom:.8rem">טוען...</div>
+            <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+              <input type="file" id="favicon-file-input"
+                accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,image/vnd.microsoft.icon">
+              <button class="btn btn-primary" onclick="uploadSiteFavicon()">⬆️ העלאת Favicon</button>
+              <button class="btn btn-secondary" onclick="removeSiteFavicon()">החזר לברירת המחדל</button>
+            </div>
+            <p id="favicon-upload-status" style="font-size:.82rem;color:var(--muted);margin:.55rem 0 0">
+              מומלץ תמונה מרובעת לפחות 64×64. גודל מקסימלי: 2MB.
+            </p>
+          </div>
         </div>
         <div class="ac">
           <div class="ac-title">קובץ תנאי שימוש פעיל</div>

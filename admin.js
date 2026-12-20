@@ -7167,11 +7167,20 @@ async function moveStoreCourse(id, delta) {
 
 async function renderLegalSection() {
   const el = document.getElementById('legal-current');
+  const faviconEl = document.getElementById('favicon-current');
+  if (faviconEl) faviconEl.innerHTML = '<span style="color:var(--muted)">טוען...</span>';
   if (!el) return;
   el.innerHTML = '<span style="color:var(--muted)">טוען...</span>';
   try {
     const doc  = await db.collection('settings').doc('global').get();
     const data = doc.exists ? doc.data() : {};
+    const brandingSnap = await db.collection('settings').doc('site_branding').get();
+    const faviconUrl = brandingSnap.exists ? String(brandingSnap.data()?.faviconUrl || '') : '';
+    if (faviconEl) {
+      faviconEl.innerHTML = faviconUrl
+        ? `<div style="display:flex;align-items:center;gap:.75rem"><img src="${esc(faviconUrl)}" alt="Favicon" style="width:48px;height:48px;border-radius:10px;object-fit:contain;background:#f8fafc;border:1px solid var(--border)"><span>אייקון מותאם אישית פעיל</span></div>`
+        : '<span>מוצג אייקון VaultAU המובנה.</span>';
+    }
     const url  = data.termsUrl;
     const updatedAt = data.termsUpdatedAt?.toDate?.();
     if (url) {
@@ -7188,6 +7197,68 @@ async function renderLegalSection() {
     }
   } catch (e) {
     el.innerHTML = `<span style="color:var(--danger)">שגיאה: ${e.message}</span>`;
+  }
+}
+
+async function uploadSiteFavicon() {
+  const input = document.getElementById('favicon-file-input');
+  const status = document.getElementById('favicon-upload-status');
+  const file = input?.files?.[0];
+  if (!file) {
+    toast('נא לבחור תמונת Favicon', 'error');
+    return;
+  }
+  const allowedTypes = [
+    'image/png', 'image/jpeg', 'image/webp', 'image/gif',
+    'image/svg+xml', 'image/x-icon', 'image/vnd.microsoft.icon',
+  ];
+  if (!allowedTypes.includes(file.type)) {
+    toast('אפשר להעלות PNG, JPG, WebP, GIF, SVG או ICO בלבד', 'error');
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    toast('ה-Favicon חייב להיות עד 2MB', 'error');
+    return;
+  }
+  const button = document.querySelector('#sec-legal [onclick="uploadSiteFavicon()"]');
+  if (button) { button.disabled = true; button.textContent = 'מעלה...'; }
+  try {
+    const safeName = sanitizeStorageFileName(file.name);
+    const ref = storage.ref(`site-branding/favicon-${Date.now()}-${safeName}`);
+    const snapshot = await ref.put(file);
+    const faviconUrl = await snapshot.ref.getDownloadURL();
+    await db.collection('settings').doc('site_branding').set({
+      faviconUrl,
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: firebase.auth().currentUser?.email || '',
+    }, { merge: true });
+    applySiteFavicon(faviconUrl);
+    if (input) input.value = '';
+    if (status) status.textContent = 'ה-Favicon עודכן באתר.';
+    toast('האייקון של האתר עודכן', 'success');
+    await renderLegalSection();
+  } catch (error) {
+    console.error('uploadSiteFavicon error:', error);
+    toast('שגיאה בהעלאת ה-Favicon: ' + error.message, 'error');
+  } finally {
+    if (button) { button.disabled = false; button.textContent = '⬆️ העלאת Favicon'; }
+  }
+}
+
+async function removeSiteFavicon() {
+  if (!confirm('להחזיר את אייקון VaultAU המובנה?')) return;
+  try {
+    await db.collection('settings').doc('site_branding').set({
+      faviconUrl: firebase.firestore.FieldValue.delete(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      updatedBy: firebase.auth().currentUser?.email || '',
+    }, { merge: true });
+    applySiteFavicon('/favicon.svg');
+    toast('אייקון ברירת המחדל שוחזר', 'success');
+    await renderLegalSection();
+  } catch (error) {
+    console.error('removeSiteFavicon error:', error);
+    toast('שגיאה בשחזור האייקון: ' + error.message, 'error');
   }
 }
 

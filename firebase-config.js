@@ -22,6 +22,21 @@ const db      = firebase.firestore();
 const auth    = firebase.auth();
 const storage = typeof firebase.storage === 'function' ? firebase.storage() : null;
 
+function applySiteFavicon(url) {
+  const resolvedUrl = String(url || '').trim() || '/favicon.svg';
+  const icon = document.querySelector('link[rel="icon"]');
+  if (icon) {
+    icon.href = resolvedUrl;
+    icon.type = resolvedUrl.startsWith('/favicon.svg') || /\.svg(?:[?#]|$)/i.test(resolvedUrl)
+      ? 'image/svg+xml'
+      : '';
+  }
+}
+
+db.collection('settings').doc('site_branding').get()
+  .then(snap => applySiteFavicon(snap.exists ? snap.data()?.faviconUrl : ''))
+  .catch(error => console.warn('Could not load site favicon:', error));
+
 // Connect to Firebase Emulator when running locally
 if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
   db.useEmulator('localhost', 8080);
