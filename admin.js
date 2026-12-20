@@ -7988,6 +7988,13 @@ async function openVideoAttachAdminModal(entityId, entityLabel) {
             <option value="premium" ${(existing.accessTier || '') === 'premium' ? 'selected' : ''}>פרימיום בלבד</option>
           </select>
         </div>
+        <div>
+          <label style="font-size:.85rem;color:var(--muted);display:block;margin-bottom:.3rem">דקות תצוגה חינם</label>
+          <input id="vaa-preview-minutes" type="number" min="0" max="120" step="0.5"
+            value="${Math.max(0, Number(existing.previewSeconds ?? 60) / 60)}"
+            style="width:100%;box-sizing:border-box;padding:.5rem .7rem;border:1.5px solid var(--border);border-radius:8px;font-size:.9rem;font-family:inherit">
+          <small style="color:var(--muted);font-size:.76rem">חל רק על סרטון פרימיום. 0 מציג את חלון הרכישה מיד.</small>
+        </div>
         <p style="font-size:.8rem;color:var(--muted);margin:0;background:#f8fafc;padding:.6rem .8rem;border-radius:8px;line-height:1.6">
           📋 <strong>איך מוצאים את המזהים?</strong><br>
           Bunny Dashboard → Stream Library → בחר סרטון → העתק Library ID (מספר) ו-Video ID (GUID).
@@ -8011,6 +8018,7 @@ async function saveVideoAttachAdmin(entityId) {
   const videoId   = (document.getElementById('vaa-vid')?.value || '').trim();
   const title     = (document.getElementById('vaa-title')?.value || '').trim();
   const accessTier = (document.getElementById('vaa-access-tier')?.value || 'free') === 'premium' ? 'premium' : 'free';
+  const previewMinutes = Number(document.getElementById('vaa-preview-minutes')?.value || 0);
   const errEl     = document.getElementById('vaa-err');
 
   if (!libraryId || !videoId) {
@@ -8028,6 +8036,11 @@ async function saveVideoAttachAdmin(entityId) {
     errEl.style.display = 'block';
     return;
   }
+  if (!Number.isFinite(previewMinutes) || previewMinutes < 0 || previewMinutes > 120) {
+    errEl.textContent = 'דקות התצוגה חייבות להיות בין 0 ל-120';
+    errEl.style.display = 'block';
+    return;
+  }
 
   const btn = document.querySelector('#video-attach-admin-modal .btn-primary');
   if (btn) { btn.disabled = true; btn.textContent = 'שומר...'; }
@@ -8037,6 +8050,7 @@ async function saveVideoAttachAdmin(entityId) {
       videoId,
       title: title || '',
       accessTier,
+      previewSeconds: Math.round(previewMinutes * 60),
       updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
     });
     toast('✅ סרטון נשמר בהצלחה', 'success');
