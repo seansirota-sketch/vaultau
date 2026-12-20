@@ -160,6 +160,7 @@ service cloud.firestore {
     // Keep sensitive docs (for example api_keys) admin-only.
     match /settings/{docId} {
       allow read: if isAdmin() || (isLoggedIn() && docId == 'global');
+      allow read: if docId == 'site_branding';
       allow write: if isAdmin();
     }
 
