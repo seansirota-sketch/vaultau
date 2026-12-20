@@ -5407,6 +5407,7 @@ async function renderManageUsers() {
       ...[...byEmail.values()].sort((a, b) => (a.email || '').localeCompare(b.email || '')),
       ...noEmail.sort((a, b) => (a.uid || a._docId || '').localeCompare(b.uid || b._docId || '')),
     ];
+    _manageUsersByDocId = new Map(rows.map(user => [user._docId || user.uid, user]));
 
     // Map of duplicate IDs sharing email (for cascading deletion)
     const dupIdsByKept = new Map();
@@ -5441,6 +5442,9 @@ async function renderManageUsers() {
         ? currentTierRaw
         : (u.isPremium === true ? 'premium' : 'free');
       const dupIds = (dupIdsByKept.get(u._docId) || []).join(',');
+      const purchaseCount = Object.values(u.purchaseTierGrants || {}).filter(grant =>
+        grant?.active !== false && timestampToMillis(grant?.expiresAt) > Date.now()
+      ).length;
 
       const roleSelect = `
         <select onchange="updateUserRole('${esc(docId)}', this.value, this)"
@@ -5486,6 +5490,11 @@ async function renderManageUsers() {
           </label>
         </td>
         <td style="text-align:center">${premiumSelect}</td>
+        <td style="text-align:center">
+          <button class="btn btn-sm btn-secondary" onclick="openUserPurchases('${esc(docId)}')">
+            ${purchaseCount ? `🧾 ${purchaseCount}` : '🧾 צפייה'}
+          </button>
+        </td>
         <td style="text-align:center">${resetBtn}</td>
         <td style="text-align:center">${deleteBtn}</td>
       </tr>`;
@@ -5517,6 +5526,7 @@ async function renderManageUsers() {
               <th style="text-align:center">👤 תפקיד</th>
               <th style="text-align:center" title="הצג למשתמש כפתור העלאת סרטון ליד שאלות ושלח את הסרטון לאישור">🎬 העלאת סרטונים</th>
               <th style="text-align:center">💎 מנוי</th>
+              <th style="text-align:center">🛒 רכישות</th>
               <th style="text-align:center" title="כפה איפוס סיסמה">🔑 איפוס סיסמה</th>
               <th style="text-align:center" title="מחק משתמש לצמיתות">🗑️ מחיקה</th>
             </tr>
@@ -5617,7 +5627,9 @@ async function updateUserPremium(docId, newTier, selectEl) {
   const labels = { free: 'חינם', basic: 'בסיסי', premium: 'פרימיום' };
   const isPremium = newTier === 'premium';
 
-  if (!confirm(`להגדיר משתמש כמסלול ${labels[newTier]}?`)) {
+  const cancelPurchases = newTier === 'free';
+  const warning = cancelPurchases ? '\n\nפעולה זו תבטל גם את כל הגישות והרמות שנרכשו.' : '';
+  if (!confirm(`להגדיר משתמש כמסלול ${labels[newTier]}?${warning}`)) {
     if (selectEl) selectEl.value = prev;
     return;
   }
@@ -5625,10 +5637,27 @@ async function updateUserPremium(docId, newTier, selectEl) {
   const wasDisabled = selectEl?.disabled;
   if (selectEl) selectEl.disabled = true;
   try {
-    await db.collection('users').doc(docId).update({
-      subscriptionTier: newTier,
-      isPremium,
-      subscriptionTierBase: newTier,
+    await db.runTransaction(async transaction => {
+      const userRef = db.collection('users').doc(docId);
+      const userSnap = await transaction.get(userRef);
+      if (!userSnap.exists) throw new Error('המשתמש לא נמצא');
+      const update = {
+        subscriptionTier: newTier,
+        isPremium,
+        subscriptionTierBase: newTier,
+      };
+      if (cancelPurchases) {
+        const grants = Object.fromEntries(Object.entries(userSnap.data().purchaseTierGrants || {})
+          .map(([id, grant]) => [id, { ...grant, active: false, cancelledAt: firebase.firestore.FieldValue.serverTimestamp() }]));
+        const access = Object.fromEntries(Object.entries(userSnap.data().courseAccess || {})
+          .map(([courseId, entitlement]) => [courseId, {
+            ...entitlement,
+            hasAccess: false,
+            cancelledAt: firebase.firestore.FieldValue.serverTimestamp(),
+          }]));
+        Object.assign(update, { purchaseTierGrants: grants, courseAccess: access });
+      }
+      transaction.update(userRef, update);
     });
     if (selectEl) selectEl.dataset.prev = newTier;
     toast?.(`המנוי עודכן ל-${labels[newTier]}`);
@@ -5638,6 +5667,174 @@ async function updateUserPremium(docId, newTier, selectEl) {
     if (selectEl) selectEl.value = prev;
   } finally {
     if (selectEl) selectEl.disabled = !!wasDisabled;
+  }
+}
+
+let _manageUsersByDocId = new Map();
+
+function timestampToMillis(value) {
+  if (!value) return 0;
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  if (Number.isFinite(Number(value.seconds))) return Number(value.seconds) * 1000;
+  const parsed = new Date(value).getTime();
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function formatPurchaseDate(value) {
+  const millis = timestampToMillis(value);
+  return millis ? new Date(millis).toLocaleDateString('he-IL', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+  }) : 'לא ידוע';
+}
+
+function formatPurchaseRemaining(value) {
+  const remaining = timestampToMillis(value) - Date.now();
+  if (remaining <= 0) return 'פג תוקף';
+  const days = Math.ceil(remaining / (24 * 60 * 60 * 1000));
+  return days === 1 ? 'יום אחד' : `${days} ימים`;
+}
+
+function effectiveUserTier(baseTier, grants) {
+  const rank = { free: 0, basic: 1, premium: 2 };
+  let effective = rank[baseTier] == null ? 'free' : baseTier;
+  Object.values(grants || {}).forEach(grant => {
+    const tier = rank[grant?.tier] == null ? 'free' : grant.tier;
+    if (grant?.active !== false && timestampToMillis(grant?.expiresAt) > Date.now()
+      && rank[tier] > rank[effective]) {
+      effective = tier;
+    }
+  });
+  return effective;
+}
+
+function purchaseEntriesForUser(user) {
+  const access = user?.courseAccess || {};
+  const grants = user?.purchaseTierGrants || {};
+  const entries = Object.entries(grants).map(([purchaseId, grant]) => {
+    const entitlement = Object.values(access).find(item => item?.purchaseId === purchaseId) || {};
+    return {
+      purchaseId,
+      courseId: grant?.courseId || entitlement.courseId || '',
+      purchasedAt: grant?.purchasedAt || entitlement.purchasedAt,
+      expiresAt: grant?.expiresAt || entitlement.expiresAt,
+      tier: grant?.tier || 'premium',
+      active: grant?.active !== false,
+      courseTitle: grant?.courseTitle || entitlement.courseTitle || '',
+      optionTitle: grant?.optionTitle || entitlement.optionTitle || '',
+      storeCourseId: grant?.storeCourseId || entitlement.storeCourseId || '',
+      optionId: grant?.optionId || entitlement.optionId || '',
+    };
+  });
+  Object.entries(access).forEach(([courseId, entitlement]) => {
+    if (!entitlement?.purchaseId || grants[entitlement.purchaseId]) return;
+    entries.push({
+      purchaseId: entitlement.purchaseId,
+      courseId,
+      purchasedAt: entitlement.purchasedAt,
+      expiresAt: entitlement.expiresAt,
+      tier: entitlement.tier || 'premium',
+      active: entitlement.hasAccess === true,
+      courseTitle: entitlement.courseTitle || '',
+      optionTitle: entitlement.optionTitle || '',
+      storeCourseId: entitlement.storeCourseId || '',
+      optionId: entitlement.optionId || '',
+    });
+  });
+  return entries.sort((a, b) => timestampToMillis(b.purchasedAt) - timestampToMillis(a.purchasedAt));
+}
+
+async function openUserPurchases(docId) {
+  document.getElementById('user-purchases-modal')?.remove();
+  const user = _manageUsersByDocId.get(docId);
+  if (!user) {
+    alert('פרטי המשתמש לא נמצאו. טען מחדש את רשימת המשתמשים.');
+    return;
+  }
+  const storeSnap = await db.collection('store_courses').get();
+  const storeCourses = storeSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+  const entries = purchaseEntriesForUser(user);
+  const rows = entries.map(entry => {
+    const storeCourse = storeCourses.find(course =>
+      course.id === entry.storeCourseId || course.linkedCourseId === entry.courseId
+    );
+    const option = (storeCourse?.options || []).find(item =>
+      item.id === entry.optionId || item.planId === entry.optionId
+    );
+    const active = entry.active && timestampToMillis(entry.expiresAt) > Date.now();
+    const courseTitle = entry.courseTitle || storeCourse?.title || entry.courseId || 'קורס לא ידוע';
+    const optionTitle = entry.optionTitle || option?.title || `רכישה ${entry.tier}`;
+    return `<tr>
+      <td><strong>${esc(courseTitle)}</strong><br><small>${esc(optionTitle)}</small></td>
+      <td>${esc(formatPurchaseDate(entry.purchasedAt))}</td>
+      <td>${esc(formatPurchaseRemaining(entry.expiresAt))}</td>
+      <td><span class="badge" style="${active ? 'background:#dcfce7;color:#166534' : 'background:#f1f5f9;color:#64748b'}">${active ? 'פעיל' : 'מבוטל / פג'}</span></td>
+      <td>${active
+        ? `<button class="btn btn-sm" onclick="cancelUserPurchase('${esc(docId)}','${esc(entry.purchaseId)}','${esc(entry.courseId)}',this)" style="background:#fef2f2;color:#991b1b;border:1px solid #fca5a5">ביטול פרימיום</button>`
+        : '—'}</td>
+    </tr>`;
+  }).join('');
+  const modal = document.createElement('div');
+  modal.id = 'user-purchases-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-card" style="width:min(96vw,900px)">
+      <div class="modal-header">
+        <div>
+          <span style="font-size:.78rem;color:var(--muted)">ניהול רכישות</span>
+          <h3 style="margin:.15rem 0 0">${esc(user.displayName || user.email || user.uid || 'משתמש')}</h3>
+          <small style="color:var(--muted)">${esc(user.email || user.uid || docId)}</small>
+        </div>
+        <button class="modal-close" onclick="document.getElementById('user-purchases-modal').remove()">✕</button>
+      </div>
+      ${entries.length ? `<div style="overflow-x:auto">
+        <table class="tbl">
+          <thead><tr><th>מה נרכש</th><th>תאריך רכישה</th><th>זמן שנותר</th><th>סטטוס</th><th></th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>` : '<div class="empty"><h3>אין רכישות למשתמש זה</h3></div>'}
+    </div>`;
+  document.body.appendChild(modal);
+}
+
+async function cancelUserPurchase(docId, purchaseId, courseId, button) {
+  const label = _manageUsersByDocId.get(docId)?.displayName
+    || _manageUsersByDocId.get(docId)?.email
+    || docId;
+  if (!confirm(`לבטל את הרכישה והגישה של ${label}?`)) return;
+  if (button) button.disabled = true;
+  try {
+    await db.runTransaction(async transaction => {
+      const userRef = db.collection('users').doc(docId);
+      const snap = await transaction.get(userRef);
+      if (!snap.exists) throw new Error('המשתמש לא נמצא');
+      const user = snap.data() || {};
+      const grants = { ...(user.purchaseTierGrants || {}) };
+      const cancelledAt = firebase.firestore.FieldValue.serverTimestamp();
+      if (grants[purchaseId]) grants[purchaseId] = { ...grants[purchaseId], active: false, cancelledAt };
+      const access = { ...(user.courseAccess || {}) };
+      Object.entries(access).forEach(([id, entitlement]) => {
+        if (entitlement?.purchaseId === purchaseId || (!grants[purchaseId] && id === courseId)) {
+          access[id] = { ...entitlement, hasAccess: false, cancelledAt };
+        }
+      });
+      const baseTier = ['free', 'basic', 'premium'].includes(user.subscriptionTierBase)
+        ? user.subscriptionTierBase
+        : 'free';
+      const nextTier = effectiveUserTier(baseTier, grants);
+      transaction.update(userRef, {
+        purchaseTierGrants: grants,
+        courseAccess: access,
+        subscriptionTier: nextTier,
+        isPremium: nextTier === 'premium',
+      });
+    });
+    toast?.('הרכישה והגישה בוטלו');
+    document.getElementById('user-purchases-modal')?.remove();
+    await renderManageUsers();
+  } catch (error) {
+    console.error('cancelUserPurchase error:', error);
+    alert('שגיאה בביטול הרכישה: ' + (error.message || error));
+    if (button) button.disabled = false;
   }
 }
 

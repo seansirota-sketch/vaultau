@@ -98,6 +98,11 @@ exports.handler = async (event) => {
           : 'premium',
         expiresAt,
         courseId: session.courseId,
+        storeCourseId: session.storeCourseId || '',
+        courseTitle: session.courseTitle || '',
+        optionId: session.optionId || '',
+        optionTitle: session.optionTitle || '',
+        purchasedAt: firebaseAdmin.firestore.FieldValue.serverTimestamp(),
         active: true,
       };
 
@@ -115,6 +120,10 @@ exports.handler = async (event) => {
             provider: 'morning',
             amount: session.amount,
             currency: session.currency,
+            storeCourseId: session.storeCourseId || '',
+            courseTitle: session.courseTitle || '',
+            optionId: session.optionId || '',
+            optionTitle: session.optionTitle || '',
           },
         },
       }, { merge: true });

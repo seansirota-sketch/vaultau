@@ -210,6 +210,8 @@ exports.handler = async (event) => {
       storeCourseId: storeCourse?.id || '',
       optionId,
       planId: payment.planId || '',
+      courseTitle: storeCourse?.title || course?.name || courseId,
+      optionTitle: payment.title || '',
       postPurchaseTier: payment.postPurchaseTier || 'premium',
       status: 'pending',
       amount: payment.amount,

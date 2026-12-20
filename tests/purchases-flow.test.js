@@ -109,3 +109,13 @@ test('premium course can point directly to a store plan ID', () => {
   assert.match(courseSource, /openCoursePromotionModal/);
   assert.match(courseSource, /continueCoursePurchase/);
 });
+
+test('admin purchase management shows and cancels course entitlements', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, '..', 'admin.js'), 'utf8');
+  assert.match(adminSource, /openUserPurchases/);
+  assert.match(adminSource, /cancelUserPurchase/);
+  assert.match(adminSource, /hasAccess: false/);
+  assert.match(adminSource, /purchaseTierGrants: grants/);
+  assert.match(adminSource, /formatPurchaseRemaining/);
+  assert.match(adminSource, /ביטול פרימיום/);
+});
