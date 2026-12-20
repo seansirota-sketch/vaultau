@@ -1358,22 +1358,43 @@ async function openPurchaseCheckout(courseId, optionId, linkedCourseId = '') {
         <strong>${esc(option.title)}</strong>
         <b>₪${Number(option.price).toLocaleString('he-IL')}</b>
       </div>
-      <form id="purchase-checkout-form" class="purchase-checkout-form">
+      <form id="purchase-checkout-form" class="purchase-checkout-form" novalidate>
         <div class="form-row">
-          <div class="form-group"><label>שם פרטי *</label><input id="pc-first-name" required value="${esc(firstName)}" autocomplete="given-name"></div>
-          <div class="form-group"><label>שם משפחה *</label><input id="pc-last-name" required value="${esc(lastName)}" autocomplete="family-name"></div>
+          <div class="form-group">
+            <label for="pc-first-name">שם פרטי *</label>
+            <input id="pc-first-name" required value="${esc(firstName)}" autocomplete="given-name" aria-describedby="pc-first-name-error">
+            <div id="pc-first-name-error" class="purchase-field-error" aria-live="polite"></div>
+          </div>
+          <div class="form-group">
+            <label for="pc-last-name">שם משפחה *</label>
+            <input id="pc-last-name" required value="${esc(lastName)}" autocomplete="family-name" aria-describedby="pc-last-name-error">
+            <div id="pc-last-name-error" class="purchase-field-error" aria-live="polite"></div>
+          </div>
         </div>
         <div class="form-row">
-          <div class="form-group"><label>טלפון (ללא קידומת) *</label><input id="pc-phone" required inputmode="tel" pattern="0[0-9]{8,9}" autocomplete="tel-national" placeholder="05XXXXXXXX"></div>
-          <div class="form-group"><label>מדינה *</label><input id="pc-country" required value="ישראל" autocomplete="country-name"></div>
+          <div class="form-group">
+            <label for="pc-phone">טלפון (ללא קידומת) *</label>
+            <input id="pc-phone" required inputmode="tel" pattern="0[0-9]{8,9}" autocomplete="tel-national" placeholder="05XXXXXXXX" aria-describedby="pc-phone-error">
+            <div id="pc-phone-error" class="purchase-field-error" aria-live="polite"></div>
+          </div>
+          <div class="form-group">
+            <label for="pc-country">מדינה *</label>
+            <input id="pc-country" required value="ישראל" autocomplete="country-name" aria-describedby="pc-country-error">
+            <div id="pc-country-error" class="purchase-field-error" aria-live="polite"></div>
+          </div>
         </div>
-        <div class="form-group"><label>כתובת מייל *</label><input id="pc-email" required type="email" value="${esc(email)}" autocomplete="email"></div>
-        <label class="purchase-terms-check">
-          <input id="pc-terms" type="checkbox">
+        <div class="form-group">
+          <label for="pc-email">כתובת מייל *</label>
+          <input id="pc-email" required type="email" value="${esc(email)}" autocomplete="email" aria-describedby="pc-email-error">
+          <div id="pc-email-error" class="purchase-field-error" aria-live="polite"></div>
+        </div>
+        <label class="purchase-terms-check" for="pc-terms">
+          <input id="pc-terms" type="checkbox" aria-describedby="pc-terms-error">
           <span>קראתי ואני מאשר/ת את <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון האתר ומדיניות הפרטיות</a></span>
         </label>
+        <div id="pc-terms-error" class="purchase-field-error" aria-live="polite"></div>
         <div id="purchase-checkout-error" class="morning-checkout-error" hidden></div>
-        <button id="purchase-checkout-submit" class="btn btn-primary" type="submit" disabled>מעבר לתשלום</button>
+        <button id="purchase-checkout-submit" class="btn btn-primary" type="submit">מעבר לתשלום</button>
       </form>
     </div>`;
   document.body.appendChild(modal);
@@ -1395,22 +1416,70 @@ function purchaseCheckoutCustomer() {
 }
 
 function updatePurchaseCheckoutValidity() {
+  const fields = purchaseCheckoutValidation();
+  fields.forEach(({ id, valid }) => {
+    if (!valid) return;
+    clearPurchaseFieldError(id);
+  });
+}
+
+function purchaseCheckoutValidation() {
   const customer = purchaseCheckoutCustomer();
-  const valid = customer.firstName && customer.lastName
-    && /^0\d{8,9}$/.test(customer.phone)
-    && customer.country
-    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)
-    && document.getElementById('pc-terms')?.checked === true;
-  const button = document.getElementById('purchase-checkout-submit');
-  if (button) button.disabled = !valid;
+  return [
+    { id: 'pc-first-name', valid: Boolean(customer.firstName), message: 'יש למלא שם פרטי' },
+    { id: 'pc-last-name', valid: Boolean(customer.lastName), message: 'יש למלא שם משפחה' },
+    {
+      id: 'pc-phone',
+      valid: /^0\d{8,9}$/.test(customer.phone),
+      message: customer.phone ? 'יש להזין מספר טלפון תקין ללא קידומת (לדוגמה: 0501234567)' : 'יש למלא מספר טלפון',
+    },
+    { id: 'pc-country', valid: Boolean(customer.country), message: 'יש למלא מדינה' },
+    {
+      id: 'pc-email',
+      valid: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email),
+      message: customer.email ? 'יש להזין כתובת מייל תקינה' : 'יש למלא כתובת מייל',
+    },
+    {
+      id: 'pc-terms',
+      valid: document.getElementById('pc-terms')?.checked === true,
+      message: 'יש לאשר את תנאי השימוש ומדיניות הפרטיות',
+    },
+  ];
+}
+
+function clearPurchaseFieldError(id) {
+  const input = document.getElementById(id);
+  const error = document.getElementById(`${id}-error`);
+  input?.removeAttribute('aria-invalid');
+  input?.classList.remove('purchase-input-invalid');
+  if (error) error.textContent = '';
+}
+
+function showPurchaseCheckoutValidation() {
+  const invalidFields = purchaseCheckoutValidation().filter(field => !field.valid);
+  invalidFields.forEach(({ id, message }) => {
+    const input = document.getElementById(id);
+    const error = document.getElementById(`${id}-error`);
+    input?.setAttribute('aria-invalid', 'true');
+    input?.classList.add('purchase-input-invalid');
+    if (error) error.textContent = message;
+  });
+  if (invalidFields.length) {
+    const error = document.getElementById('purchase-checkout-error');
+    if (error) {
+      error.textContent = 'נא להשלים את כל השדות המסומנים לפני המעבר לתשלום';
+      error.hidden = false;
+    }
+    document.getElementById(invalidFields[0].id)?.focus();
+  }
+  return invalidFields.length === 0;
 }
 
 async function submitPurchaseCheckout(event, course, option, linkedCourseId = '') {
   event.preventDefault();
-  updatePurchaseCheckoutValidity();
+  if (!showPurchaseCheckoutValidation()) return;
   const button = document.getElementById('purchase-checkout-submit');
   const error = document.getElementById('purchase-checkout-error');
-  if (button?.disabled) return;
   button.disabled = true;
   button.textContent = 'יוצר דף תשלום...';
   if (error) { error.hidden = true; error.textContent = ''; }
@@ -1450,7 +1519,6 @@ async function submitPurchaseCheckout(event, course, option, linkedCourseId = ''
     }
     button.disabled = false;
     button.textContent = 'מעבר לתשלום';
-    updatePurchaseCheckoutValidity();
   }
 }
 

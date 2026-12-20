@@ -59,6 +59,13 @@ test('purchase UI contains all five Grow checkout fields and Terms checkbox', ()
   assert.match(source, /מעבר לתשלום/);
   assert.match(source, /disabled/);
   assert.match(source, /signInAnonymously/);
+  assert.match(source, /showPurchaseCheckoutValidation/);
+  assert.match(source, /יש למלא שם פרטי/);
+  assert.match(source, /יש למלא שם משפחה/);
+  assert.match(source, /יש למלא מספר טלפון/);
+  assert.match(source, /יש למלא כתובת מייל/);
+  assert.match(source, /יש לאשר את תנאי השימוש/);
+  assert.doesNotMatch(source, /purchase-checkout-submit" class="btn btn-primary" type="submit" disabled/);
   assert.match(source, /submitPurchaseCheckout\(event, course, option, linkedCourseId\)/);
   assert.match(source, /async function submitPurchaseCheckout\(event, course, option, linkedCourseId = ''\)/);
   assert.match(source, /courseId: linkedCourseId \|\| course\.linkedCourseId \|\| ''/);
