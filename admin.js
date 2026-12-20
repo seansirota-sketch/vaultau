@@ -6522,8 +6522,15 @@ function openEditCourse(id) {
           <small id="edit-course-promotion-image-status" style="color:var(--muted)">
             ${accessSettings.promotion.imageUrl ? 'קיימת תמונה שמורה' : 'JPG, PNG, WebP או GIF עד 5MB'}
           </small>
-          ${accessSettings.promotion.imageUrl ? `<img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
-            style="display:block;max-width:100%;max-height:180px;margin-top:.5rem;border-radius:8px">` : ''}
+          ${accessSettings.promotion.imageUrl ? `
+            <div id="edit-course-promotion-image-preview" style="margin-top:.5rem">
+              <img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
+                style="display:block;max-width:100%;max-height:180px;border-radius:8px">
+              <button type="button" class="btn btn-danger btn-sm" style="margin-top:.45rem"
+                onclick="removePromotionImage()">
+                הסר תמונה
+              </button>
+            </div>` : ''}
         </div>
         <div class="form-group"><label>נקודות יתרון — כל שורה נקודה</label><textarea id="edit-course-promotion-bullets" rows="4">${esc(accessSettings.promotion.bullets.join('\n'))}</textarea></div>
       </div>
@@ -6564,6 +6571,17 @@ function openEditCourse(id) {
   document.body.appendChild(modal);
   // Close on backdrop click
   modal.addEventListener('click', e => { if (e.target === modal) modal.remove(); });
+}
+
+function removePromotionImage() {
+  const hidden = document.getElementById('edit-course-promotion-image');
+  const preview = document.getElementById('edit-course-promotion-image-preview');
+  const status = document.getElementById('edit-course-promotion-image-status');
+  const file = document.getElementById('edit-course-promotion-image-file');
+  if (hidden) hidden.value = '';
+  if (file) file.value = '';
+  if (preview) preview.remove();
+  if (status) status.textContent = 'התמונה תוסר בעת השמירה';
 }
 
 function selectCourseIcon(btn, icon) {
