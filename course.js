@@ -649,11 +649,6 @@ async function initAppBootstrap() {
 
   auth.onAuthStateChanged(async (user) => {
     if (user) {
-      if (user.isAnonymous && !REVIEWER_GUEST_ACCESS_ENABLED) {
-        auth.signOut().catch(() => {});
-        return;
-      }
-
       STATE.fireUser = user;
       const isPurchasesRoute = window.location.pathname === '/purchases';
       const [userData, globalSnap] = await Promise.all([
@@ -1926,18 +1921,8 @@ function hidePageLoader() {
    AUTH  (Firebase email/password)
 ══════════════════════════════════════════════════════════ */
 
-// Temporary reviewer access. Set to false after payment-gateway review.
-const REVIEWER_GUEST_ACCESS_ENABLED = true;
-
 function renderAuth() {
   document.getElementById('app').innerHTML = `
-    <header class="auth-navbar">
-      <span class="auth-navbar-brand">📚 VaultAU</span>
-      <div class="auth-navbar-links">
-        <a href="/purchases">רכישות</a>
-        <a href="/terms" target="_blank" rel="noopener noreferrer">תקנון ותנאי שימוש</a>
-      </div>
-    </header>
     <div class="auth-wrap">
       <div class="auth-card">
         <div class="auth-logo">
@@ -1972,11 +1957,6 @@ function renderAuth() {
           </div>
           <button id="login-btn" class="btn btn-primary" style="width:100%;justify-content:center"
             onclick="doLogin()">כניסה ←</button>
-          ${REVIEWER_GUEST_ACCESS_ENABLED ? `
-          <button type="button" class="btn guest-review-btn" style="width:100%;justify-content:center;margin-top:.55rem"
-            onclick="doGuestLogin()">
-            המשך כאורח
-          </button>` : ''}
           <a class="auth-terms-link" href="/terms" target="_blank" rel="noopener noreferrer">
             תקנון ותנאי שימוש
           </a>
@@ -2480,24 +2460,6 @@ async function doLogin() {
     authBusy(false);
   }
 }
-
-async function doGuestLogin() {
-  if (!REVIEWER_GUEST_ACCESS_ENABLED) return;
-  authBusy(true);
-  try {
-    await auth.signInAnonymously();
-    _gaLogin('guest');
-  } catch (error) {
-    console.error('Guest login failed:', error);
-    const message = error.code === 'auth/operation-not-allowed'
-      ? 'יש להפעיל Anonymous בפרויקט Firebase → Authentication → Sign-in method'
-      : 'Firebase לא אישר כניסת אורח — בדקו בהגדרות Authentication';
-    authErr(message);
-    authBusy(false);
-  }
-}
-
-window.doGuestLogin = doGuestLogin;
 
 /* ── Email verification state ──────────────────────────── */
 const _verifyState = {
