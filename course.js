@@ -1342,7 +1342,7 @@ async function openPurchaseCheckout(courseId, optionId, linkedCourseId = '') {
   const form = document.getElementById('purchase-checkout-form');
   form.addEventListener('input', updatePurchaseCheckoutValidity);
   form.addEventListener('change', updatePurchaseCheckoutValidity);
-  form.addEventListener('submit', event => submitPurchaseCheckout(event, course, option));
+  form.addEventListener('submit', event => submitPurchaseCheckout(event, course, option, linkedCourseId));
   updatePurchaseCheckoutValidity();
 }
 
@@ -1367,7 +1367,7 @@ function updatePurchaseCheckoutValidity() {
   if (button) button.disabled = !valid;
 }
 
-async function submitPurchaseCheckout(event, course, option) {
+async function submitPurchaseCheckout(event, course, option, linkedCourseId = '') {
   event.preventDefault();
   updatePurchaseCheckoutValidity();
   const button = document.getElementById('purchase-checkout-submit');
@@ -1392,7 +1392,7 @@ async function submitPurchaseCheckout(event, course, option) {
       body: JSON.stringify({
         storeCourseId: course.id,
         optionId: option.id,
-        courseId: linkedCourseId || '',
+        courseId: linkedCourseId || course.linkedCourseId || '',
         termsAccepted: true,
         customer: purchaseCheckoutCustomer(),
       }),
