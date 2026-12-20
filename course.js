@@ -1046,12 +1046,15 @@ async function openCourseUpgradeModal() {
   if (!shouldShowUpgradeCta()) return;
   try {
     const storeCourses = await fetchStoreCourses();
-    const storeCourse = storeCourses.find(course => course.linkedCourseId === STATE.courseId);
+    const currentCourseName = String(STATE.courseName || '').trim();
+    const storeCourse = storeCourses.find(course => course.linkedCourseId === STATE.courseId)
+      || storeCourses.find(course => currentCourseName
+        && String(course.title || '').trim() === currentCourseName);
     if (storeCourse) {
       if (storeCourse.options.length === 1) {
-        await openPurchaseCheckout(storeCourse.id, storeCourse.options[0].id);
+        await openPurchaseCheckout(storeCourse.id, storeCourse.options[0].id, STATE.courseId);
       } else {
-        await openStoreOptionsModal(storeCourse);
+        await openStoreOptionsModal(storeCourse, STATE.courseId);
       }
       return;
     }
@@ -1098,7 +1101,7 @@ async function fetchStoreCourses() {
   return _storeCoursesCache;
 }
 
-function purchaseOptionCard(course, option) {
+function purchaseOptionCard(course, option, linkedCourseId = '') {
   const features = Array.isArray(option.features) ? option.features : [];
   return `
     <article class="purchase-option-card">
@@ -1108,7 +1111,7 @@ function purchaseOptionCard(course, option) {
       <div class="purchase-option-duration">גישה ל-${esc(option.durationDays)} ימים</div>
       <ul>${features.map(feature => `<li>${esc(feature)}</li>`).join('')}</ul>
       <button class="btn btn-primary purchase-option-btn"
-        onclick="openPurchaseCheckout('${esc(course.id)}','${esc(option.id)}')">לרכישה</button>
+        onclick="openPurchaseCheckout('${esc(course.id)}','${esc(option.id)}','${esc(linkedCourseId)}')">לרכישה</button>
     </article>`;
 }
 
@@ -1188,7 +1191,7 @@ async function openPurchaseCourse(courseId) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-async function openStoreOptionsModal(course) {
+async function openStoreOptionsModal(course, linkedCourseId = '') {
   document.getElementById('store-options-modal')?.remove();
   const modal = document.createElement('div');
   modal.id = 'store-options-modal';
@@ -1203,13 +1206,13 @@ async function openStoreOptionsModal(course) {
         <button class="modal-close" onclick="document.getElementById('store-options-modal').remove()">✕</button>
       </div>
       <div class="purchase-options-grid store-options-modal-grid">
-        ${course.options.map(option => purchaseOptionCard(course, option)).join('')}
+        ${course.options.map(option => purchaseOptionCard(course, option, linkedCourseId)).join('')}
       </div>
     </div>`;
   document.body.appendChild(modal);
 }
 
-async function openPurchaseCheckout(courseId, optionId) {
+async function openPurchaseCheckout(courseId, optionId, linkedCourseId = '') {
   document.getElementById('store-options-modal')?.remove();
   const courses = await fetchStoreCourses();
   const course = courses.find(item => item.id === courseId);
@@ -1305,6 +1308,7 @@ async function submitPurchaseCheckout(event, course, option) {
       body: JSON.stringify({
         storeCourseId: course.id,
         optionId: option.id,
+        courseId: linkedCourseId || '',
         termsAccepted: true,
         customer: purchaseCheckoutCustomer(),
       }),

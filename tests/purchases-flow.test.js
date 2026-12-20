@@ -86,6 +86,7 @@ test('course video locks route to the matching store course instead of legacy pr
   const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
   assert.match(courseSource, /course\.linkedCourseId === STATE\.courseId/);
   assert.match(courseSource, /openStoreOptionsModal\(storeCourse\)|openPurchaseCheckout\(storeCourse\.id/);
+  assert.match(courseSource, /String\(course\.title \|\| ''\)\.trim\(\) === currentCourseName/);
 });
 
 test('legacy course-admin Morning checkout controls are removed', () => {
