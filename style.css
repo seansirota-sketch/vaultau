@@ -701,7 +701,7 @@ body {
 .course-promotion-card {
   width: min(96vw, 1060px);
   display: grid;
-  grid-template-columns: minmax(560px, 1fr) 12px;
+  grid-template-columns: minmax(0, 1fr);
   max-height: min(88vh, 760px);
   overflow: hidden;
   padding: 0;
@@ -722,15 +722,15 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #1e3a8a, #6366f1);
-  color: #fff;
+  background: #f8fafc;
+  color: #0f172a;
   font-size: 5rem;
 }
 .course-promotion-visual img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #312e81;
+  background: #f8fafc;
 }
 .course-promotion-content {
   grid-column: 1;
@@ -750,13 +750,6 @@ body {
   background: rgba(255,255,255,.94);
   box-shadow: 0 12px 35px rgba(15,23,42,.18);
   backdrop-filter: blur(8px);
-}
-.course-promotion-card::after {
-  content: '';
-  grid-column: 2;
-  grid-row: 1;
-  background: linear-gradient(180deg, #1e3a8a, #7c3aed);
-  min-height: 100%;
 }
 .course-promotion-badge {
   align-self: flex-start;
@@ -778,7 +771,7 @@ body {
 }
 .course-promotion-price {
   margin: .6rem 0;
-  color: #1e3a8a;
+  color: #0f172a;
   font-size: 1.8rem;
   font-weight: 800;
 }
@@ -800,10 +793,16 @@ body {
 .course-promotion-continue {
   width: 100%;
   justify-content: center;
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #fff;
+}
+.course-promotion-continue:hover {
+  background: #020617;
+  border-color: #020617;
 }
 @media (max-width: 640px) {
   .course-promotion-card { grid-template-columns: 1fr; }
-  .course-promotion-card::after { display: none; }
   .course-promotion-visual { min-height: 390px; max-height: 55vh; grid-column: 1; }
   .course-promotion-content {
     width: calc(100% - 1.5rem);
