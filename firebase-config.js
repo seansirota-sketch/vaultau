@@ -85,6 +85,8 @@ async function fetchUserData(uid, email) {
       studyTimeByCourse: data.studyTimeByCourse || {},
       courseExamLastOpenedAt: data.courseExamLastOpenedAt || {},
       doneExamMeta: data.doneExamMeta || {},
+      subscriptionTierBase: data.subscriptionTierBase || normalizedTier,
+      purchaseTierGrants: data.purchaseTierGrants || {},
       multipleChoiceAnswers: data.multipleChoiceAnswers || {},
     };
   }
@@ -107,6 +109,8 @@ async function fetchUserData(uid, email) {
     freeSubjectAccess: {},
     multipleChoiceAnswers: {},
     freeVideoAccessByCourse: {},
+    subscriptionTierBase: 'free',
+    purchaseTierGrants: {},
   };
   try {
     await db.collection('users').doc(uid).set(defaults, { merge: true });

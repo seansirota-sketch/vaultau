@@ -388,6 +388,7 @@ const STORE_COURSES_SEED = [{
   title: 'אלגברה לינארית 1א',
   linkedCourseId: 'linear-algebra-1a',
   description: 'גישה דיגיטלית לתרגול, מבחנים, פתרונות וסרטוני הסבר.',
+  postPurchaseTier: 'premium',
   active: true,
   order: 0,
   options: [

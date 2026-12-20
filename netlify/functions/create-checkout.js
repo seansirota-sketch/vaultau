@@ -116,6 +116,7 @@ exports.handler = async (event) => {
         durationDays: selected.durationDays,
         title: selected.title,
         planId: selected.planId,
+        postPurchaseTier: storeCourse.postPurchaseTier,
       };
     } else {
       const courseSnap = await db.collection('courses').doc(courseId).get();
@@ -198,6 +199,7 @@ exports.handler = async (event) => {
       storeCourseId: storeCourse?.id || '',
       optionId,
       planId: payment.planId || '',
+      postPurchaseTier: payment.postPurchaseTier || 'premium',
       status: 'pending',
       amount: payment.amount,
       currency: payment.currency,

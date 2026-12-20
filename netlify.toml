@@ -31,6 +31,9 @@
   [functions.reports-cleanup]
     schedule = "@daily"
 
+  [functions.purchase-tier-cleanup]
+    schedule = "@daily"
+
 [[redirects]]
   from = "/terms"
   to = "/.netlify/functions/public-terms"

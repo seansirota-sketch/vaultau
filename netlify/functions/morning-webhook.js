@@ -16,6 +16,13 @@ function json(statusCode, body) {
   };
 }
 
+function resolvePostPurchaseTier(currentTier, requestedTier) {
+  const rank = { free: 0, basic: 1, premium: 2 };
+  const requested = Object.hasOwn(rank, requestedTier) ? requestedTier : 'premium';
+  const current = Object.hasOwn(rank, currentTier) ? currentTier : 'free';
+  return rank[requested] >= rank[current] ? requested : current;
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method Not Allowed' });
 
@@ -76,8 +83,29 @@ exports.handler = async (event) => {
       const expiresAt = firebaseAdmin.firestore.Timestamp.fromMillis(
         now + Number(session.accessDurationDays) * 24 * 60 * 60 * 1000
       );
+      const currentTier = ['free', 'basic', 'premium'].includes(userSnap.data()?.subscriptionTier)
+        ? userSnap.data().subscriptionTier
+        : (userSnap.data()?.isPremium === true ? 'premium' : 'free');
+      const finalTier = resolvePostPurchaseTier(currentTier, session.postPurchaseTier);
+      const currentUser = userSnap.data() || {};
+      const baseTier = ['free', 'basic', 'premium'].includes(currentUser.subscriptionTierBase)
+        ? currentUser.subscriptionTierBase
+        : currentTier;
+      const tierGrants = { ...(currentUser.purchaseTierGrants || {}) };
+      tierGrants[session.purchaseId] = {
+        tier: ['free', 'basic', 'premium'].includes(session.postPurchaseTier)
+          ? session.postPurchaseTier
+          : 'premium',
+        expiresAt,
+        courseId: session.courseId,
+        active: true,
+      };
 
       transaction.set(userRef, {
+        subscriptionTierBase: baseTier,
+        subscriptionTier: finalTier,
+        isPremium: finalTier === 'premium',
+        purchaseTierGrants: tierGrants,
         courseAccess: {
           [session.courseId]: {
             hasAccess: true,
@@ -106,3 +134,5 @@ exports.handler = async (event) => {
     return json(422, { error: error.message });
   }
 };
+
+exports.resolvePostPurchaseTier = resolvePostPurchaseTier;

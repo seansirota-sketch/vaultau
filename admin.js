@@ -5628,6 +5628,7 @@ async function updateUserPremium(docId, newTier, selectEl) {
     await db.collection('users').doc(docId).update({
       subscriptionTier: newTier,
       isPremium,
+      subscriptionTierBase: newTier,
     });
     if (selectEl) selectEl.dataset.prev = newTier;
     toast?.(`המנוי עודכן ל-${labels[newTier]}`);
@@ -6672,6 +6673,7 @@ function openStoreCourseEditor(courseId) {
     linkedCourseId: '',
     description: '',
     active: true,
+    postPurchaseTier: 'premium',
     order: _storeAdminCourses.length,
     options: [],
   };
@@ -6698,6 +6700,15 @@ function openStoreCourseEditor(courseId) {
       <div class="form-group"><label>שם הקורס</label><input id="store-course-title" value="${esc(course.title || '')}"></div>
       <div class="form-group"><label>מזהה קורס באתר (linkedCourseId)</label><input id="store-course-linked" value="${esc(course.linkedCourseId || '')}" placeholder="מספר/מזהה הקורס לקבלת הגישה"></div>
       <div class="form-group"><label>תיאור</label><textarea id="store-course-description" rows="3">${esc(course.description || '')}</textarea></div>
+      <div class="form-group">
+        <label>רמת המשתמש אחרי הרכישה</label>
+        <select id="store-course-post-tier">
+          <option value="free" ${course.postPurchaseTier === 'free' ? 'selected' : ''}>חינם</option>
+          <option value="basic" ${course.postPurchaseTier === 'basic' ? 'selected' : ''}>בסיסי</option>
+          <option value="premium" ${!course.postPurchaseTier || course.postPurchaseTier === 'premium' ? 'selected' : ''}>פרימיום</option>
+        </select>
+        <small style="color:var(--muted)">המערכת לא תוריד משתמש שכבר נמצא ברמה גבוהה יותר.</small>
+      </div>
       <label style="display:flex;gap:.5rem;align-items:center;margin:.5rem 0 1rem"><input id="store-course-active" type="checkbox" ${course.active !== false ? 'checked' : ''}>קורס פעיל</label>
       <div class="store-editor-head"><strong>מסלולי רכישה</strong><button class="btn btn-secondary btn-sm" onclick="addStoreOption()">+ מסלול</button></div>
       <div id="store-editor-options"></div>
@@ -6772,6 +6783,7 @@ async function saveStoreCourse(existingId, order) {
   const title = (document.getElementById('store-course-title')?.value || '').trim();
   const linkedCourseId = (document.getElementById('store-course-linked')?.value || '').trim();
   const description = (document.getElementById('store-course-description')?.value || '').trim();
+  const postPurchaseTier = (document.getElementById('store-course-post-tier')?.value || 'premium');
   const active = document.getElementById('store-course-active')?.checked === true;
   const options = collectStoreOptionEditors();
   const error = document.getElementById('store-editor-error');
@@ -6788,7 +6800,7 @@ async function saveStoreCourse(existingId, order) {
   const id = existingId || genId();
   try {
     await db.collection('store_courses').doc(id).set({
-      title, linkedCourseId, description, active, order,
+      title, linkedCourseId, description, active, order, postPurchaseTier,
       options, updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
       updatedBy: adminUser?.email || '',
     }, { merge: true });
