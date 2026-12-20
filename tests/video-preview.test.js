@@ -14,6 +14,8 @@ test('premium video preview uses Bunny player events and a cutoff', () => {
   assert.match(course, /timeupdate/);
   assert.match(course, /previewSeconds/);
   assert.match(course, /video-preview-paywall/);
+  assert.match(course, /previewSeconds === 0 && !isPremiumUnlockedForCourse/);
+  assert.ok(course.indexOf('function isVideoPreviewLimited') < course.indexOf('function formatMathText'));
 });
 
 test('admin can configure free preview minutes', () => {

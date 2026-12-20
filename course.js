@@ -1,5 +1,9 @@
 function nl2br(html){if(!html)return '';return html.replace(/\n/g,'<br>');}
 
+function isVideoPreviewLimited(accessTier) {
+  return accessTier === 'premium' && isVideoLockedForCurrentCourse(accessTier);
+}
+
 /**
  * Format question/sub text for display:
  * - Splits at display math ($$...$$  or  \[...\])
@@ -22,9 +26,6 @@ function formatMathText(text, inlineImages = null) {
       return `<div class="math-display">${safe}</div>`;
     }
 
-    function isVideoPreviewLimited(accessTier) {
-      return accessTier === 'premium' && isVideoLockedForCurrentCourse(accessTier);
-    }
     // Regular text — trim blank lines adjacent to display blocks
     let trimmed = part.replace(/^\s*\n/, '').replace(/\n\s*$/, '');
     if (!trimmed) return '';
@@ -6738,7 +6739,7 @@ function openVideoModalFromBtn(btn) {
   const previewRaw = Number(btn?.dataset?.previewSeconds);
   const previewSeconds = Number.isFinite(previewRaw) ? Math.max(0, Math.floor(previewRaw)) : 0;
   const premiumPreview = isVideoPreviewLimited(accessTier);
-  if (accessTier === 'premium' && !isPremiumUnlockedForCourse()) {
+  if (accessTier === 'premium' && previewSeconds === 0 && !isPremiumUnlockedForCourse()) {
     const maxVideos = getCourseFreeLimit('maxVideoOpens');
     if (maxVideos >= 0) {
       const courseId = STATE.courseId || '';
