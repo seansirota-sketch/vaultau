@@ -6517,20 +6517,21 @@ function openEditCourse(id) {
         <div class="form-group"><label>תת-כותרת</label><textarea id="edit-course-promotion-subtitle" rows="2">${esc(accessSettings.promotion.subtitle)}</textarea></div>
         <div class="form-group">
           <label>תמונת הצעה</label>
-          <input id="edit-course-promotion-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+          <input id="edit-course-promotion-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
+            onchange="previewPromotionImage(this)">
           <input id="edit-course-promotion-image" type="hidden" value="${esc(accessSettings.promotion.imageUrl)}">
           <small id="edit-course-promotion-image-status" style="color:var(--muted)">
             ${accessSettings.promotion.imageUrl ? 'קיימת תמונה שמורה' : 'JPG, PNG, WebP או GIF עד 5MB'}
           </small>
-          ${accessSettings.promotion.imageUrl ? `
-            <div id="edit-course-promotion-image-preview" style="margin-top:.5rem">
-              <img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
-                style="display:block;max-width:100%;max-height:180px;border-radius:8px">
-              <button type="button" class="btn btn-danger btn-sm" style="margin-top:.45rem"
-                onclick="removePromotionImage()">
-                הסר תמונה
-              </button>
-            </div>` : ''}
+          <div id="edit-course-promotion-image-preview" style="margin-top:.5rem;${accessSettings.promotion.imageUrl ? '' : 'display:none'}">
+            <img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
+              style="display:block;max-width:100%;max-height:180px;border-radius:8px">
+          </div>
+          <button id="edit-course-promotion-image-remove" type="button" class="btn btn-danger btn-sm"
+            style="margin-top:.45rem" onclick="removePromotionImage()"
+            ${accessSettings.promotion.imageUrl ? '' : 'disabled'}>
+            הסר תמונה
+          </button>
         </div>
         <div class="form-group"><label>נקודות יתרון — כל שורה נקודה</label><textarea id="edit-course-promotion-bullets" rows="4">${esc(accessSettings.promotion.bullets.join('\n'))}</textarea></div>
       </div>
@@ -6578,10 +6579,42 @@ function removePromotionImage() {
   const preview = document.getElementById('edit-course-promotion-image-preview');
   const status = document.getElementById('edit-course-promotion-image-status');
   const file = document.getElementById('edit-course-promotion-image-file');
+  const remove = document.getElementById('edit-course-promotion-image-remove');
   if (hidden) hidden.value = '';
   if (file) file.value = '';
-  if (preview) preview.remove();
+  if (preview) {
+    preview.style.display = 'none';
+    const image = preview.querySelector('img');
+    if (image) image.src = '';
+  }
   if (status) status.textContent = 'התמונה תוסר בעת השמירה';
+  if (remove) remove.disabled = true;
+}
+
+function previewPromotionImage(input) {
+  const file = input?.files?.[0];
+  const preview = document.getElementById('edit-course-promotion-image-preview');
+  const remove = document.getElementById('edit-course-promotion-image-remove');
+  const status = document.getElementById('edit-course-promotion-image-status');
+  if (!file || !preview) return;
+  if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+    input.value = '';
+    if (status) status.textContent = 'נא לבחור תמונה עד 5MB';
+    return;
+  }
+  let image = preview.querySelector('img');
+  if (!image) {
+    image = document.createElement('img');
+    image.alt = 'תצוגה מקדימה';
+    image.style.cssText = 'display:block;max-width:100%;max-height:180px;border-radius:8px';
+    preview.appendChild(image);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  image.onload = () => URL.revokeObjectURL(objectUrl);
+  image.src = objectUrl;
+  preview.style.display = 'block';
+  if (remove) remove.disabled = false;
+  if (status) status.textContent = 'התמונה החדשה תועלה בעת השמירה';
 }
 
 function selectCourseIcon(btn, icon) {
