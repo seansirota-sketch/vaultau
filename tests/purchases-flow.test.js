@@ -71,6 +71,7 @@ test('admin purchase management is backed by store_courses', () => {
   assert.match(adminSource, /toggleStoreCourse/);
   assert.match(adminSource, /store-course-post-tier/);
   assert.match(adminSource, /רמת המשתמש אחרי הרכישה/);
+  assert.match(adminSource, /<select id="store-course-linked">/);
 });
 
 test('checkout session stores the trusted post-purchase tier', () => {

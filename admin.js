@@ -6608,7 +6608,7 @@ async function renderStoreCoursesAdmin() {
   }
 }
 
-function openStoreCourseEditor(courseId) {
+async function openStoreCourseEditor(courseId) {
   document.getElementById('store-course-editor')?.remove();
   const course = _storeAdminCourses.find(item => item.id === courseId) || {
     id: '',
@@ -6620,6 +6620,16 @@ function openStoreCourseEditor(courseId) {
     order: _storeAdminCourses.length,
     options: [],
   };
+  let linkedCourseOptions = [..._adminCoursesCache.values()];
+  if (!linkedCourseOptions.length) {
+    try {
+      const courseSnap = await db.collection('courses').get();
+      linkedCourseOptions = courseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    } catch (error) {
+      toast('שגיאה בטעינת רשימת הקורסים: ' + error.message, 'error');
+    }
+  }
+  linkedCourseOptions.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'he'));
   _storeEditorOptions = (course.options || []).map((option, index) => ({
     id: option.id || genId(),
     title: option.title || '',
@@ -6641,7 +6651,17 @@ function openStoreCourseEditor(courseId) {
         <button class="modal-close" onclick="document.getElementById('store-course-editor').remove()">✕</button>
       </div>
       <div class="form-group"><label>שם הקורס</label><input id="store-course-title" value="${esc(course.title || '')}"></div>
-      <div class="form-group"><label>מזהה קורס באתר (linkedCourseId)</label><input id="store-course-linked" value="${esc(course.linkedCourseId || '')}" placeholder="מספר/מזהה הקורס לקבלת הגישה"></div>
+      <div class="form-group">
+        <label>קורס באתר שיקבל את הגישה</label>
+        <select id="store-course-linked">
+          <option value="">— בחר קורס —</option>
+          ${linkedCourseOptions.map(item => `
+            <option value="${esc(item.id)}" ${item.id === course.linkedCourseId ? 'selected' : ''}>
+              ${esc(item.name || item.id)}${item.code ? ` (${esc(item.code)})` : ''}
+            </option>`).join('')}
+        </select>
+        <small style="color:var(--muted)">הבחירה נשמרת עם מזהה הקורס המדויק מ-Firestore.</small>
+      </div>
       <div class="form-group"><label>תיאור</label><textarea id="store-course-description" rows="3">${esc(course.description || '')}</textarea></div>
       <div class="form-group">
         <label>רמת המשתמש אחרי הרכישה</label>
@@ -6735,7 +6755,7 @@ async function saveStoreCourse(existingId, order) {
     && Number.isInteger(option.durationDays) && option.durationDays > 0);
   if (!title || !linkedCourseId || !validOptions) {
     if (error) {
-      error.textContent = 'יש למלא שם קורס, מזהה קורס ולפחות מסלול אחד תקין';
+      error.textContent = 'יש לבחור קורס, למלא שם ולפחות מסלול אחד תקין';
       error.classList.add('show');
     }
     return;
