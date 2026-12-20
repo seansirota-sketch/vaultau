@@ -85,6 +85,12 @@ test('checkout session stores the trusted post-purchase tier', () => {
   assert.match(checkoutSource, /postPurchaseTier: payment\.postPurchaseTier \|\| 'premium'/);
 });
 
+test('checkout carries linked course id through submit handler', () => {
+  const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
+  assert.match(courseSource, /submitPurchaseCheckout\(event, course, option, linkedCourseId\)/);
+  assert.match(courseSource, /courseId: linkedCourseId \|\| course\.linkedCourseId \|\| ''/);
+});
+
 test('course video locks route to the matching store course instead of legacy price HTML', () => {
   const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
   assert.match(courseSource, /course\.linkedCourseId === STATE\.courseId/);
@@ -108,6 +114,7 @@ test('premium course can point directly to a store plan ID', () => {
   assert.match(courseSource, /option\.planId === planId/);
   assert.match(courseSource, /openCoursePromotionModal/);
   assert.match(courseSource, /continueCoursePurchase/);
+  assert.match(courseSource, /sanitizePromotionHtml/);
 });
 
 test('admin purchase management shows and cancels course entitlements', () => {

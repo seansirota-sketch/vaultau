@@ -938,6 +938,7 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
     subtitle: '',
     imageUrl: '',
     bullets: [],
+    html: '',
     buttonText: 'המשך לרכישה',
   },
   payment: {
@@ -986,6 +987,7 @@ function normalizeCourseAccessSettings(raw) {
       subtitle: String(promotion.subtitle || '').trim(),
       imageUrl: safeUrl(String(promotion.imageUrl || '').trim()),
       bullets: promotionBullets,
+      html: String(promotion.html || '').trim(),
       buttonText: String(promotion.buttonText || 'המשך לרכישה').trim() || 'המשך לרכישה',
     },
     payment: {
@@ -1137,26 +1139,51 @@ async function openCoursePromotionModal(storeCourse, planId, onContinue) {
   modal.innerHTML = `
     <div class="modal-card course-promotion-card" role="dialog" aria-modal="true">
       <button class="modal-close course-promotion-close" onclick="document.getElementById('course-promotion-modal').remove()">✕</button>
-      <div class="course-promotion-visual">
+      <div class="course-promotion-visual" ${promotion.imageUrl ? '' : 'hidden'}>
         ${promotion.imageUrl
-          ? `<img src="${promotion.imageUrl}" alt="${esc(promotion.title || STATE.courseName || 'הצעה')}" referrerpolicy="no-referrer">`
-          : `<span>🎓</span>`}
+          ? `<img src="${esc(promotion.imageUrl)}" alt="${esc(promotion.title || STATE.courseName || 'הצעה')}" referrerpolicy="no-referrer">`
+          : ''}
       </div>
       <div class="course-promotion-content">
-        ${promotion.badge ? `<span class="course-promotion-badge">${esc(promotion.badge)}</span>` : ''}
-        <h2>${esc(promotion.title || `פתחו את כל התכנים של ${STATE.courseName || storeCourse.title}`)}</h2>
-        ${promotion.subtitle ? `<p class="course-promotion-subtitle">${esc(promotion.subtitle)}</p>` : ''}
+        ${promotion.html
+          ? '<div class="course-promotion-html" id="course-promotion-html"></div>'
+          : `${promotion.badge ? `<span class="course-promotion-badge">${esc(promotion.badge)}</span>` : ''}
+            <h2>${esc(promotion.title || `פתחו את כל התכנים של ${STATE.courseName || storeCourse.title}`)}</h2>
+            ${promotion.subtitle ? `<p class="course-promotion-subtitle">${esc(promotion.subtitle)}</p>` : ''}
+            ${promotion.bullets.length ? `<ul>${promotion.bullets.map(item => `<li>✓ ${esc(item)}</li>`).join('')}</ul>` : ''}`}
         ${optionPrice ? `<div class="course-promotion-price">${optionPrice}${selectedOption?.durationDays ? `<small> · ${esc(selectedOption.durationDays)} ימים</small>` : ''}</div>` : ''}
-        ${promotion.bullets.length ? `<ul>${promotion.bullets.map(item => `<li>✓ ${esc(item)}</li>`).join('')}</ul>` : ''}
         <button class="btn btn-primary course-promotion-continue">${esc(promotion.buttonText)}</button>
       </div>
     </div>`;
   document.body.appendChild(modal);
+  const htmlHost = document.getElementById('course-promotion-html');
+  if (htmlHost && promotion.html) htmlHost.appendChild(sanitizePromotionHtml(promotion.html));
   modal.querySelector('.course-promotion-continue').addEventListener('click', () => {
     modal.remove();
     onContinue(selectedOption || null);
   });
   modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
+}
+
+function sanitizePromotionHtml(html) {
+  const documentFragment = new DOMParser().parseFromString(String(html || ''), 'text/html');
+  documentFragment.querySelectorAll('script,iframe,object,embed,form,input,button,meta,link').forEach(node => node.remove());
+  documentFragment.querySelectorAll('*').forEach(node => {
+    [...node.attributes].forEach(attribute => {
+      const name = attribute.name.toLowerCase();
+      const value = attribute.value.trim();
+      if (name.startsWith('on') || name === 'srcdoc') {
+        node.removeAttribute(attribute.name);
+      } else if (name === 'href' || name === 'src') {
+        const safe = safeUrl(value);
+        if (!safe) node.removeAttribute(attribute.name);
+        else node.setAttribute(attribute.name, safe);
+      }
+    });
+  });
+  const fragment = document.createDocumentFragment();
+  [...documentFragment.body.childNodes].forEach(node => fragment.appendChild(node));
+  return fragment;
 }
 
 async function openPurchaseTerms(event) {

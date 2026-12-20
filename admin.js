@@ -6353,6 +6353,7 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
     subtitle: '',
     imageUrl: '',
     bullets: [],
+    html: '',
     buttonText: 'המשך לרכישה',
   },
   payment: {
@@ -6380,7 +6381,7 @@ function normalizeCourseAccessSettings(raw) {
   const upgradeContentHtml = String(raw?.upgradeContentHtml || '').trim();
   const purchasePlanId = String(raw?.purchasePlanId || '').trim();
   const promotion = raw?.promotion || {};
-  const bullets = Array.isArray(promotion.bullets)
+  const promotionBullets = Array.isArray(promotion.bullets)
     ? promotion.bullets.map(value => String(value || '').trim()).filter(Boolean).slice(0, 6)
     : String(promotion.bullets || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 6);
   const payment = raw?.payment || {};
@@ -6401,8 +6402,9 @@ function normalizeCourseAccessSettings(raw) {
       badge: String(promotion.badge || '').trim(),
       title: String(promotion.title || '').trim(),
       subtitle: String(promotion.subtitle || '').trim(),
-      imageUrl: String(promotion.imageUrl || '').trim(),
-      bullets,
+      imageUrl: safeUrl(String(promotion.imageUrl || '').trim()),
+      bullets: promotionBullets,
+      html: String(promotion.html || '').trim(),
       buttonText: String(promotion.buttonText || 'המשך לרכישה').trim() || 'המשך לרכישה',
     },
     payment: {
@@ -6419,15 +6421,15 @@ function normalizeCourseAccessSettings(raw) {
   };
 }
 
+function parsePromotionBullets(value) {
+  return [...new Set(String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean))].slice(0, 6);
+}
+
 function parseFreeAllowedSubjectsInput(value) {
   return [...new Set(String(value || '')
     .split(/\r?\n|,/)
     .map(s => normalizeQuestionSubject(s))
     .filter(Boolean))];
-}
-
-function parsePromotionBullets(value) {
-  return [...new Set(String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean))].slice(0, 6);
 }
 
 function describeCourseAccess(settings) {
@@ -6700,15 +6702,16 @@ function openEditCourse(id) {
           <input id="edit-course-promotion-enabled" type="checkbox" ${accessSettings.promotion.enabled ? 'checked' : ''}>
           הצג חלון הצעה לפני רכישה
         </label>
-        <div class="form-row" style="margin-top:.75rem">
-          <div class="form-group">
-            <label>תגית</label>
-            <input id="edit-course-promotion-badge" value="${esc(accessSettings.promotion.badge)}" placeholder="מבצע מיוחד">
-          </div>
-          <div class="form-group">
-            <label>טקסט כפתור</label>
-            <input id="edit-course-promotion-button" value="${esc(accessSettings.promotion.buttonText)}">
-          </div>
+        <div class="form-group" style="margin-top:.75rem">
+          <label>HTML של חלון ההצעה</label>
+          <textarea id="edit-course-promotion-html" rows="10"
+            placeholder="<div style='text-align:center'><h2>מבצע מיוחד</h2><p>...</p></div>">${esc(accessSettings.promotion.html)}</textarea>
+          <small style="color:var(--muted)">אפשר להזין HTML מלא. סקריפטים והאזנה לאירועים יוסרו אוטומטית.</small>
+        </div>
+        <div class="form-group"><label>תגית</label><input id="edit-course-promotion-badge" value="${esc(accessSettings.promotion.badge)}" placeholder="מבצע מיוחד"></div>
+        <div class="form-group">
+          <label>טקסט כפתור</label>
+          <input id="edit-course-promotion-button" value="${esc(accessSettings.promotion.buttonText)}" placeholder="המשך לרכישה">
         </div>
         <div class="form-group"><label>כותרת ההצעה</label><input id="edit-course-promotion-title" value="${esc(accessSettings.promotion.title)}" placeholder="גשו לכל פתרונות הקורס"></div>
         <div class="form-group"><label>תת-כותרת</label><textarea id="edit-course-promotion-subtitle" rows="2">${esc(accessSettings.promotion.subtitle)}</textarea></div>
@@ -6868,6 +6871,7 @@ async function saveEditCourse() {
       subtitle: document.getElementById('edit-course-promotion-subtitle')?.value || '',
       imageUrl: promotionImageUrl,
       bullets: parsePromotionBullets(document.getElementById('edit-course-promotion-bullets')?.value || ''),
+      html: document.getElementById('edit-course-promotion-html')?.value || '',
       buttonText: document.getElementById('edit-course-promotion-button')?.value || 'המשך לרכישה',
     },
     payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
