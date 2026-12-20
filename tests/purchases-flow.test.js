@@ -59,6 +59,9 @@ test('purchase UI contains all five Grow checkout fields and Terms checkbox', ()
   assert.match(source, /מעבר לתשלום/);
   assert.match(source, /disabled/);
   assert.match(source, /signInAnonymously/);
+  assert.match(source, /submitPurchaseCheckout\(event, course, option, linkedCourseId\)/);
+  assert.match(source, /async function submitPurchaseCheckout\(event, course, option, linkedCourseId = ''\)/);
+  assert.match(source, /courseId: linkedCourseId \|\| course\.linkedCourseId \|\| ''/);
 });
 
 test('admin purchase management is backed by store_courses', () => {
