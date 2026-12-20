@@ -6148,6 +6148,7 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
   },
   freeAllowedSubjects: [],
   upgradeContentHtml: '',
+  purchasePlanId: '',
   payment: {
     enabled: false,
     price: 0,
@@ -6171,6 +6172,7 @@ function normalizeCourseAccessSettings(raw) {
     .map(s => normalizeQuestionSubject(s))
     .filter(Boolean))];
   const upgradeContentHtml = String(raw?.upgradeContentHtml || '').trim();
+  const purchasePlanId = String(raw?.purchasePlanId || '').trim();
   const payment = raw?.payment || {};
   const paymentPrice = Number(payment.price);
   return {
@@ -6183,6 +6185,7 @@ function normalizeCourseAccessSettings(raw) {
     },
     freeAllowedSubjects,
     upgradeContentHtml,
+    purchasePlanId,
     payment: {
       enabled: payment.enabled === true && Number.isFinite(paymentPrice) && paymentPrice > 0,
       price: Number.isFinite(paymentPrice) && paymentPrice > 0 ? Math.round(paymentPrice * 100) / 100 : 0,
@@ -6234,6 +6237,7 @@ async function adminAddCourse() {
     },
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('c-free-subjects')?.value || ''),
     upgradeContentHtml: '',
+    purchasePlanId: document.getElementById('c-purchase-plan-id')?.value || '',
     payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
   if (!name || !code) { toast('נא למלא שם וקוד', 'error'); return; }
@@ -6260,6 +6264,7 @@ async function adminAddCourse() {
     if (document.getElementById('c-limit-stars')) document.getElementById('c-limit-stars').value = '3';
     if (document.getElementById('c-limit-done')) document.getElementById('c-limit-done').value = '3';
     if (document.getElementById('c-free-subjects')) document.getElementById('c-free-subjects').value = '';
+    if (document.getElementById('c-purchase-plan-id')) document.getElementById('c-purchase-plan-id').value = '';
     toast('✅ קורס נוסף (בסטטוס טיוטה)', 'success');
     await renderCoursesList();
     await populateAllSelects();
@@ -6452,6 +6457,12 @@ function openEditCourse(id) {
           <option value="premium" ${accessSettings.tier === 'premium' ? 'selected' : ''}>פרימיום (עם מגבלות לחינם)</option>
         </select>
       </div>
+      <div class="form-group">
+        <label style="font-weight:600">Purchase Plan ID</label>
+        <input id="edit-course-purchase-plan-id" type="text"
+          value="${esc(accessSettings.purchasePlanId || '')}" placeholder="linear-1a-semester">
+        <small style="color:var(--muted)">מזהה plan ID המדויק מתוך ניהול רכישות וקורסים.</small>
+      </div>
 
       <div class="form-row">
         <div class="form-group">
@@ -6516,6 +6527,7 @@ async function saveEditCourse() {
     },
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('edit-course-free-subjects')?.value || ''),
     upgradeContentHtml: '',
+    purchasePlanId: document.getElementById('edit-course-purchase-plan-id')?.value || '',
     payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
 

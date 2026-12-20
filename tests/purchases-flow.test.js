@@ -96,3 +96,11 @@ test('legacy course-admin Morning checkout controls are removed', () => {
   assert.doesNotMatch(adminSource, /edit-course-payment-enabled|edit-course-payment-price|edit-course-payment-duration/);
   assert.doesNotMatch(adminSource, /startCourseCheckout/);
 });
+
+test('premium course can point directly to a store plan ID', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, '..', 'admin.js'), 'utf8');
+  const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
+  assert.match(adminSource, /c-purchase-plan-id/);
+  assert.match(adminSource, /edit-course-purchase-plan-id/);
+  assert.match(courseSource, /option\.planId === planId/);
+});

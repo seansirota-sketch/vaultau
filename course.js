@@ -919,6 +919,7 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
   },
   freeAllowedSubjects: [],
   upgradeContentHtml: '',
+  purchasePlanId: '',
   payment: {
     enabled: false,
     price: 0,
@@ -940,6 +941,7 @@ function normalizeCourseAccessSettings(raw) {
     .map(s => normalizeQuestionSubject(s))
     .filter(Boolean))];
   const upgradeContentHtml = String(raw?.upgradeContentHtml || '').trim();
+  const purchasePlanId = String(raw?.purchasePlanId || '').trim();
   const payment = raw?.payment || {};
   const price = Number(payment.price);
   return {
@@ -952,6 +954,7 @@ function normalizeCourseAccessSettings(raw) {
     },
     freeAllowedSubjects,
     upgradeContentHtml,
+    purchasePlanId,
     payment: {
       enabled: payment.enabled === true && Number.isFinite(price) && price > 0,
       price: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0,
@@ -1047,12 +1050,20 @@ async function openCourseUpgradeModal() {
   try {
     const storeCourses = await fetchStoreCourses();
     const currentCourseName = String(STATE.courseName || '').trim();
-    const storeCourse = storeCourses.find(course => course.linkedCourseId === STATE.courseId)
+    const planId = String(STATE.courseAccessSettings?.purchasePlanId || '').trim();
+    const storeCourseByPlan = planId
+      ? storeCourses.find(course => course.options.some(option => option.planId === planId))
+      : null;
+    const storeCourse = storeCourseByPlan
+      || storeCourses.find(course => course.linkedCourseId === STATE.courseId)
       || storeCourses.find(course => currentCourseName
         && String(course.title || '').trim() === currentCourseName);
     if (storeCourse) {
-      if (storeCourse.options.length === 1) {
-        await openPurchaseCheckout(storeCourse.id, storeCourse.options[0].id, STATE.courseId);
+      const selectedOption = planId
+        ? storeCourse.options.find(option => option.planId === planId)
+        : (storeCourse.options.length === 1 ? storeCourse.options[0] : null);
+      if (selectedOption) {
+        await openPurchaseCheckout(storeCourse.id, selectedOption.id, STATE.courseId);
       } else {
         await openStoreOptionsModal(storeCourse, STATE.courseId);
       }
