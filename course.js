@@ -972,9 +972,24 @@ function normalizeCourseAccessSettings(raw) {
 }
 
 function getUserSubscriptionTier() {
-  const raw = String(STATE.userData?.subscriptionTier || '').toLowerCase();
-  if (raw === 'free' || raw === 'basic' || raw === 'premium') return raw;
-  return STATE.userData?.isPremium === true ? 'premium' : 'free';
+  const rank = { free: 0, basic: 1, premium: 2 };
+  const normalize = (value) => Object.hasOwn(rank, value) ? value : null;
+  const raw = normalize(String(STATE.userData?.subscriptionTier || '').toLowerCase())
+    || (STATE.userData?.isPremium === true ? 'premium' : 'free');
+  const base = normalize(String(STATE.userData?.subscriptionTierBase || '').toLowerCase()) || raw;
+  let effective = base;
+  const now = Date.now();
+  Object.values(STATE.userData?.purchaseTierGrants || {}).forEach(grant => {
+    if (!grant || grant.active === false) return;
+    const expiresAt = typeof grant.expiresAt?.toMillis === 'function'
+      ? grant.expiresAt.toMillis()
+      : (typeof grant.expiresAt?.seconds === 'number' ? grant.expiresAt.seconds * 1000 : Number(grant.expiresAt));
+    const tier = normalize(String(grant.tier || '').toLowerCase());
+    if (tier && Number.isFinite(expiresAt) && expiresAt > now && rank[tier] > rank[effective]) {
+      effective = tier;
+    }
+  });
+  return effective;
 }
 
 function getCourseEntitlement(courseId = STATE.courseId) {
@@ -1065,8 +1080,23 @@ function openCourseUpgradePaymentPanel(planName, priceValue, phoneValue) {
   panel.style.display = 'block';
 }
 
-function openCourseUpgradeModal() {
+async function openCourseUpgradeModal() {
   if (!shouldShowUpgradeCta()) return;
+  try {
+    const storeCourses = await fetchStoreCourses();
+    const storeCourse = storeCourses.find(course => course.linkedCourseId === STATE.courseId);
+    if (storeCourse) {
+      STATE.page = 'purchases';
+      STATE.courseId = null;
+      history.pushState({ page: 'purchases', courseId: null, examId: null }, '', '/purchases');
+      if (!document.getElementById('page')) renderNavbar();
+      await renderPurchasesPage(false);
+      await openPurchaseCourse(storeCourse.id);
+      return;
+    }
+  } catch (error) {
+    console.warn('Could not load store purchase options:', error.message);
+  }
   document.getElementById('course-upgrade-modal')?.remove();
 
   const settings = STATE.courseAccessSettings || DEFAULT_COURSE_ACCESS_SETTINGS;

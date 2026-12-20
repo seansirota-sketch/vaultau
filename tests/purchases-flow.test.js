@@ -6,12 +6,15 @@ const path = require('node:path');
 const { test } = require('node:test');
 
 const { DEFAULT_COURSE, normalizeOption, publicCourse } = require('../netlify/functions/store-courses.js');
+const { resolvePostPurchaseTier } = require('../netlify/functions/morning-webhook.js');
+const { effectiveTierFromGrants } = require('../netlify/functions/purchase-tier-cleanup.js');
 
 test('store catalog exposes active courses and active purchase options', () => {
   const course = publicCourse(DEFAULT_COURSE);
   assert.equal(course.title, 'אלגברה לינארית 1א');
   assert.equal(course.options.length, 1);
   assert.equal(course.options[0].price, 99);
+  assert.equal(course.postPurchaseTier, 'premium');
   assert.equal(course.options[0].currency, undefined);
 });
 
@@ -26,6 +29,27 @@ test('invalid or inactive options are excluded from the public catalog', () => {
   ];
   assert.equal(options[0].price, 49);
   assert.equal(options[1], null);
+});
+
+test('successful payment upgrades tier without downgrading', () => {
+  assert.equal(resolvePostPurchaseTier('free', 'premium'), 'premium');
+  assert.equal(resolvePostPurchaseTier('free', 'basic'), 'basic');
+  assert.equal(resolvePostPurchaseTier('premium', 'basic'), 'premium');
+  assert.equal(resolvePostPurchaseTier('unknown', 'unknown'), 'premium');
+});
+
+test('temporary tier expires while a permanent base tier remains', () => {
+  const now = Date.now();
+  const grants = {
+    active: { tier: 'premium', active: true, expiresAt: { toMillis: () => now + 1000 } },
+    expired: { tier: 'premium', active: true, expiresAt: { toMillis: () => now - 1000 } },
+  };
+  assert.equal(effectiveTierFromGrants('free', grants, now), 'premium');
+  assert.equal(effectiveTierFromGrants('basic', { expired: grants.expired }, now), 'basic');
+  assert.equal(effectiveTierFromGrants('free', {
+    first: { tier: 'premium', active: true, expiresAt: { toMillis: () => now - 1 } },
+    second: { tier: 'basic', active: true, expiresAt: { toMillis: () => now + 1000 } },
+  }, now), 'basic');
 });
 
 test('purchase UI contains all five Grow checkout fields and Terms checkbox', () => {
@@ -45,4 +69,20 @@ test('admin purchase management is backed by store_courses', () => {
   assert.match(adminSource, /saveStoreCourse/);
   assert.match(adminSource, /moveStoreCourse/);
   assert.match(adminSource, /toggleStoreCourse/);
+  assert.match(adminSource, /store-course-post-tier/);
+  assert.match(adminSource, /רמת המשתמש אחרי הרכישה/);
+});
+
+test('checkout session stores the trusted post-purchase tier', () => {
+  const checkoutSource = fs.readFileSync(
+    path.join(__dirname, '..', 'netlify', 'functions', 'create-checkout.js'),
+    'utf8'
+  );
+  assert.match(checkoutSource, /postPurchaseTier: payment\.postPurchaseTier \|\| 'premium'/);
+});
+
+test('course video locks route to the matching store course instead of legacy price HTML', () => {
+  const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
+  assert.match(courseSource, /course\.linkedCourseId === STATE\.courseId/);
+  assert.match(courseSource, /await openPurchaseCourse\(storeCourse\.id\)/);
 });

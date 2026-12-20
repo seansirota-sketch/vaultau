@@ -7,6 +7,7 @@ const DEFAULT_COURSE = {
   title: 'אלגברה לינארית 1א',
   linkedCourseId: 'linear-algebra-1a',
   description: 'גישה דיגיטלית לתרגול, מבחנים, פתרונות וסרטוני הסבר.',
+  postPurchaseTier: 'premium',
   active: true,
   order: 0,
   options: [
@@ -74,6 +75,9 @@ function publicCourse(doc, index = 0) {
     id: String(doc?.id || data.id || `course-${index}`),
     title: String(data.title || data.name || ''),
     linkedCourseId: String(data.linkedCourseId || doc?.id || data.id || ''),
+    postPurchaseTier: ['free', 'basic', 'premium'].includes(String(data.postPurchaseTier || 'premium'))
+      ? String(data.postPurchaseTier || 'premium')
+      : 'premium',
     description: String(data.description || ''),
     order: Number.isFinite(Number(data.order)) ? Number(data.order) : index,
     options,
