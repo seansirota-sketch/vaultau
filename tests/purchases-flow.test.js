@@ -103,4 +103,6 @@ test('premium course can point directly to a store plan ID', () => {
   assert.match(adminSource, /c-purchase-plan-id/);
   assert.match(adminSource, /edit-course-purchase-plan-id/);
   assert.match(courseSource, /option\.planId === planId/);
+  assert.match(courseSource, /openCoursePromotionModal/);
+  assert.match(courseSource, /continueCoursePurchase/);
 });

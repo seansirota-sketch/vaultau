@@ -6149,6 +6149,15 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
   freeAllowedSubjects: [],
   upgradeContentHtml: '',
   purchasePlanId: '',
+  promotion: {
+    enabled: false,
+    badge: '',
+    title: '',
+    subtitle: '',
+    imageUrl: '',
+    bullets: [],
+    buttonText: 'המשך לרכישה',
+  },
   payment: {
     enabled: false,
     price: 0,
@@ -6173,6 +6182,10 @@ function normalizeCourseAccessSettings(raw) {
     .filter(Boolean))];
   const upgradeContentHtml = String(raw?.upgradeContentHtml || '').trim();
   const purchasePlanId = String(raw?.purchasePlanId || '').trim();
+  const promotion = raw?.promotion || {};
+  const bullets = Array.isArray(promotion.bullets)
+    ? promotion.bullets.map(value => String(value || '').trim()).filter(Boolean).slice(0, 6)
+    : String(promotion.bullets || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 6);
   const payment = raw?.payment || {};
   const paymentPrice = Number(payment.price);
   return {
@@ -6186,6 +6199,15 @@ function normalizeCourseAccessSettings(raw) {
     freeAllowedSubjects,
     upgradeContentHtml,
     purchasePlanId,
+    promotion: {
+      enabled: promotion.enabled === true,
+      badge: String(promotion.badge || '').trim(),
+      title: String(promotion.title || '').trim(),
+      subtitle: String(promotion.subtitle || '').trim(),
+      imageUrl: String(promotion.imageUrl || '').trim(),
+      bullets,
+      buttonText: String(promotion.buttonText || 'המשך לרכישה').trim() || 'המשך לרכישה',
+    },
     payment: {
       enabled: payment.enabled === true && Number.isFinite(paymentPrice) && paymentPrice > 0,
       price: Number.isFinite(paymentPrice) && paymentPrice > 0 ? Math.round(paymentPrice * 100) / 100 : 0,
@@ -6205,6 +6227,10 @@ function parseFreeAllowedSubjectsInput(value) {
     .split(/\r?\n|,/)
     .map(s => normalizeQuestionSubject(s))
     .filter(Boolean))];
+}
+
+function parsePromotionBullets(value) {
+  return [...new Set(String(value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean))].slice(0, 6);
 }
 
 function describeCourseAccess(settings) {
@@ -6238,6 +6264,15 @@ async function adminAddCourse() {
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('c-free-subjects')?.value || ''),
     upgradeContentHtml: '',
     purchasePlanId: document.getElementById('c-purchase-plan-id')?.value || '',
+    promotion: {
+      enabled: false,
+      badge: '',
+      title: '',
+      subtitle: '',
+      imageUrl: '',
+      bullets: [],
+      buttonText: 'המשך לרכישה',
+    },
     payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
   if (!name || !code) { toast('נא למלא שם וקוד', 'error'); return; }
@@ -6463,6 +6498,26 @@ function openEditCourse(id) {
           value="${esc(accessSettings.purchasePlanId || '')}" placeholder="linear-1a-semester">
         <small style="color:var(--muted)">מזהה plan ID המדויק מתוך ניהול רכישות וקורסים.</small>
       </div>
+      <div class="form-group" style="padding:1rem;border:1px solid var(--border);border-radius:10px;background:#f8fafc">
+        <label style="display:flex;align-items:center;gap:.5rem;font-weight:700">
+          <input id="edit-course-promotion-enabled" type="checkbox" ${accessSettings.promotion.enabled ? 'checked' : ''}>
+          הצג חלון הצעה לפני רכישה
+        </label>
+        <div class="form-row" style="margin-top:.75rem">
+          <div class="form-group">
+            <label>תגית</label>
+            <input id="edit-course-promotion-badge" value="${esc(accessSettings.promotion.badge)}" placeholder="מבצע מיוחד">
+          </div>
+          <div class="form-group">
+            <label>טקסט כפתור</label>
+            <input id="edit-course-promotion-button" value="${esc(accessSettings.promotion.buttonText)}">
+          </div>
+        </div>
+        <div class="form-group"><label>כותרת ההצעה</label><input id="edit-course-promotion-title" value="${esc(accessSettings.promotion.title)}" placeholder="גשו לכל פתרונות הקורס"></div>
+        <div class="form-group"><label>תת-כותרת</label><textarea id="edit-course-promotion-subtitle" rows="2">${esc(accessSettings.promotion.subtitle)}</textarea></div>
+        <div class="form-group"><label>קישור לתמונה (אופציונלי)</label><input id="edit-course-promotion-image" type="url" value="${esc(accessSettings.promotion.imageUrl)}" placeholder="https://..."></div>
+        <div class="form-group"><label>נקודות יתרון — כל שורה נקודה</label><textarea id="edit-course-promotion-bullets" rows="4">${esc(accessSettings.promotion.bullets.join('\n'))}</textarea></div>
+      </div>
 
       <div class="form-row">
         <div class="form-group">
@@ -6528,6 +6583,15 @@ async function saveEditCourse() {
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('edit-course-free-subjects')?.value || ''),
     upgradeContentHtml: '',
     purchasePlanId: document.getElementById('edit-course-purchase-plan-id')?.value || '',
+    promotion: {
+      enabled: document.getElementById('edit-course-promotion-enabled')?.checked === true,
+      badge: document.getElementById('edit-course-promotion-badge')?.value || '',
+      title: document.getElementById('edit-course-promotion-title')?.value || '',
+      subtitle: document.getElementById('edit-course-promotion-subtitle')?.value || '',
+      imageUrl: document.getElementById('edit-course-promotion-image')?.value || '',
+      bullets: parsePromotionBullets(document.getElementById('edit-course-promotion-bullets')?.value || ''),
+      buttonText: document.getElementById('edit-course-promotion-button')?.value || 'המשך לרכישה',
+    },
     payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
 

@@ -920,6 +920,15 @@ const DEFAULT_COURSE_ACCESS_SETTINGS = Object.freeze({
   freeAllowedSubjects: [],
   upgradeContentHtml: '',
   purchasePlanId: '',
+  promotion: {
+    enabled: false,
+    badge: '',
+    title: '',
+    subtitle: '',
+    imageUrl: '',
+    bullets: [],
+    buttonText: 'המשך לרכישה',
+  },
   payment: {
     enabled: false,
     price: 0,
@@ -942,6 +951,10 @@ function normalizeCourseAccessSettings(raw) {
     .filter(Boolean))];
   const upgradeContentHtml = String(raw?.upgradeContentHtml || '').trim();
   const purchasePlanId = String(raw?.purchasePlanId || '').trim();
+  const promotion = raw?.promotion || {};
+  const promotionBullets = Array.isArray(promotion.bullets)
+    ? promotion.bullets.map(value => String(value || '').trim()).filter(Boolean).slice(0, 6)
+    : String(promotion.bullets || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean).slice(0, 6);
   const payment = raw?.payment || {};
   const price = Number(payment.price);
   return {
@@ -955,6 +968,15 @@ function normalizeCourseAccessSettings(raw) {
     freeAllowedSubjects,
     upgradeContentHtml,
     purchasePlanId,
+    promotion: {
+      enabled: promotion.enabled === true,
+      badge: String(promotion.badge || '').trim(),
+      title: String(promotion.title || '').trim(),
+      subtitle: String(promotion.subtitle || '').trim(),
+      imageUrl: safeUrl(String(promotion.imageUrl || '').trim()),
+      bullets: promotionBullets,
+      buttonText: String(promotion.buttonText || 'המשך לרכישה').trim() || 'המשך לרכישה',
+    },
     payment: {
       enabled: payment.enabled === true && Number.isFinite(price) && price > 0,
       price: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0,
@@ -1059,6 +1081,12 @@ async function openCourseUpgradeModal() {
       || storeCourses.find(course => currentCourseName
         && String(course.title || '').trim() === currentCourseName);
     if (storeCourse) {
+      if (STATE.courseAccessSettings?.promotion?.enabled) {
+        await openCoursePromotionModal(storeCourse, planId, selectedOption => {
+          continueCoursePurchase(storeCourse, selectedOption, STATE.courseId);
+        });
+        return;
+      }
       const selectedOption = planId
         ? storeCourse.options.find(option => option.planId === planId)
         : (storeCourse.options.length === 1 ? storeCourse.options[0] : null);
@@ -1073,6 +1101,51 @@ async function openCourseUpgradeModal() {
     console.warn('Could not load store purchase options:', error.message);
   }
   toast('לא הוגדר מסלול רכישה לקורס זה. פנה למנהל המערכת.', 'error');
+}
+
+async function continueCoursePurchase(storeCourse, selectedOption, linkedCourseId) {
+  if (selectedOption) {
+    await openPurchaseCheckout(storeCourse.id, selectedOption.id, linkedCourseId);
+  } else if (storeCourse.options.length === 1) {
+    await openPurchaseCheckout(storeCourse.id, storeCourse.options[0].id, linkedCourseId);
+  } else {
+    await openStoreOptionsModal(storeCourse, linkedCourseId);
+  }
+}
+
+async function openCoursePromotionModal(storeCourse, planId, onContinue) {
+  document.getElementById('course-promotion-modal')?.remove();
+  const promotion = STATE.courseAccessSettings?.promotion || DEFAULT_COURSE_ACCESS_SETTINGS.promotion;
+  const selectedOption = planId
+    ? storeCourse.options.find(option => option.planId === planId)
+    : (storeCourse.options.length === 1 ? storeCourse.options[0] : null);
+  const optionPrice = selectedOption ? `₪${Number(selectedOption.price || 0).toLocaleString('he-IL')}` : '';
+  const modal = document.createElement('div');
+  modal.id = 'course-promotion-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-card course-promotion-card" role="dialog" aria-modal="true">
+      <button class="modal-close course-promotion-close" onclick="document.getElementById('course-promotion-modal').remove()">✕</button>
+      <div class="course-promotion-visual">
+        ${promotion.imageUrl
+          ? `<img src="${promotion.imageUrl}" alt="${esc(promotion.title || STATE.courseName || 'הצעה')}" referrerpolicy="no-referrer">`
+          : `<span>🎓</span>`}
+      </div>
+      <div class="course-promotion-content">
+        ${promotion.badge ? `<span class="course-promotion-badge">${esc(promotion.badge)}</span>` : ''}
+        <h2>${esc(promotion.title || `פתחו את כל התכנים של ${STATE.courseName || storeCourse.title}`)}</h2>
+        ${promotion.subtitle ? `<p class="course-promotion-subtitle">${esc(promotion.subtitle)}</p>` : ''}
+        ${optionPrice ? `<div class="course-promotion-price">${optionPrice}${selectedOption?.durationDays ? `<small> · ${esc(selectedOption.durationDays)} ימים</small>` : ''}</div>` : ''}
+        ${promotion.bullets.length ? `<ul>${promotion.bullets.map(item => `<li>✓ ${esc(item)}</li>`).join('')}</ul>` : ''}
+        <button class="btn btn-primary course-promotion-continue">${esc(promotion.buttonText)}</button>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.querySelector('.course-promotion-continue').addEventListener('click', () => {
+    modal.remove();
+    onContinue(selectedOption || null);
+  });
+  modal.addEventListener('click', event => { if (event.target === modal) modal.remove(); });
 }
 
 async function openPurchaseTerms(event) {
