@@ -6233,21 +6233,11 @@ async function adminAddCourse() {
       maxDoneExams: document.getElementById('c-limit-done')?.value,
     },
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('c-free-subjects')?.value || ''),
-    upgradeContentHtml: document.getElementById('c-upgrade-content')?.value || '',
-    payment: {
-      enabled: document.getElementById('c-payment-enabled')?.checked === true,
-      price: document.getElementById('c-payment-price')?.value || 0,
-      currency: document.getElementById('c-payment-currency')?.value || 'ILS',
-      durationDays: document.getElementById('c-payment-duration')?.value || 365,
-    },
+    upgradeContentHtml: '',
+    payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
   if (!name || !code) { toast('נא למלא שם וקוד', 'error'); return; }
   if (creditsRaw === '' || isNaN(credits) || credits < 0) { toast('נא למלא נקודות זכות תקינות', 'error'); return; }
-  if (document.getElementById('c-payment-enabled')?.checked
-      && (tier !== 'premium' || !(Number(document.getElementById('c-payment-price')?.value) > 0))) {
-    toast('רכישה אונליין דורשת קורס פרימיום ומחיר גדול מאפס', 'error');
-    return;
-  }
 
   try {
     const id = genId();
@@ -6270,11 +6260,6 @@ async function adminAddCourse() {
     if (document.getElementById('c-limit-stars')) document.getElementById('c-limit-stars').value = '3';
     if (document.getElementById('c-limit-done')) document.getElementById('c-limit-done').value = '3';
     if (document.getElementById('c-free-subjects')) document.getElementById('c-free-subjects').value = '';
-    if (document.getElementById('c-upgrade-content')) document.getElementById('c-upgrade-content').value = '';
-    if (document.getElementById('c-payment-enabled')) document.getElementById('c-payment-enabled').checked = false;
-    if (document.getElementById('c-payment-price')) document.getElementById('c-payment-price').value = '';
-    if (document.getElementById('c-payment-currency')) document.getElementById('c-payment-currency').value = 'ILS';
-    if (document.getElementById('c-payment-duration')) document.getElementById('c-payment-duration').value = '365';
     toast('✅ קורס נוסף (בסטטוס טיוטה)', 'success');
     await renderCoursesList();
     await populateAllSelects();
@@ -6494,38 +6479,6 @@ function openEditCourse(id) {
         <textarea id="edit-course-free-subjects" rows="3"
           placeholder="כל שורה = נושא אחד&#10;אם ריק: כל הנושאים מותרים">${esc((accessSettings.freeAllowedSubjects || []).join('\n'))}</textarea>
       </div>
-      <div class="form-group">
-        <label style="font-weight:600">תוכן חלון שדרוג (HTML, אופציונלי)</label>
-        <textarea id="edit-course-upgrade-content" rows="5"
-          placeholder="<h3>בחר מסלול</h3>&#10;<div class='plans-grid'>...</div>">${esc(accessSettings.upgradeContentHtml || '')}</textarea>
-      </div>
-      <div class="form-group" style="padding:.9rem;border:1px solid var(--border);border-radius:10px;background:#f8fafc">
-        <label style="display:flex;align-items:center;gap:.5rem;font-weight:700;cursor:pointer">
-          <input id="edit-course-payment-enabled" type="checkbox" ${accessSettings.payment.enabled ? 'checked' : ''}>
-          הפעל רכישה מאובטחת ב-Morning
-        </label>
-        <div class="form-row" style="margin-top:.75rem">
-          <div class="form-group">
-            <label>מחיר</label>
-            <input id="edit-course-payment-price" type="number" min="1" step="0.01"
-              value="${accessSettings.payment.price || ''}">
-          </div>
-          <div class="form-group">
-            <label>מטבע</label>
-            <select id="edit-course-payment-currency">
-              ${['ILS', 'USD', 'EUR', 'GBP'].map(code =>
-                `<option value="${code}" ${accessSettings.payment.currency === code ? 'selected' : ''}>${code}</option>`
-              ).join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label>תקופת גישה בימים</label>
-            <input id="edit-course-payment-duration" type="number" min="1" max="3650" step="1"
-              value="${accessSettings.payment.durationDays}">
-          </div>
-        </div>
-      </div>
-
       <div style="display:flex;gap:.75rem;justify-content:flex-end;margin-top:1.5rem">
         <button class="btn btn-secondary"
                 onclick="document.getElementById('edit-course-modal').remove()">ביטול</button>
@@ -6562,22 +6515,12 @@ async function saveEditCourse() {
       maxDoneExams: document.getElementById('edit-course-limit-done')?.value,
     },
     freeAllowedSubjects: parseFreeAllowedSubjectsInput(document.getElementById('edit-course-free-subjects')?.value || ''),
-    upgradeContentHtml: document.getElementById('edit-course-upgrade-content')?.value || '',
-    payment: {
-      enabled: document.getElementById('edit-course-payment-enabled')?.checked === true,
-      price: document.getElementById('edit-course-payment-price')?.value || 0,
-      currency: document.getElementById('edit-course-payment-currency')?.value || 'ILS',
-      durationDays: document.getElementById('edit-course-payment-duration')?.value || 365,
-    },
+    upgradeContentHtml: '',
+    payment: { enabled: false, price: 0, currency: 'ILS', durationDays: 365 },
   });
 
   if (!name || !code) { toast('נא למלא שם וקוד', 'error'); return; }
   if (creditsRaw === '' || isNaN(creditPoints) || creditPoints < 0) { toast('נא למלא נקודות זכות תקינות', 'error'); return; }
-  if (document.getElementById('edit-course-payment-enabled')?.checked
-      && (tier !== 'premium' || !(Number(document.getElementById('edit-course-payment-price')?.value) > 0))) {
-    toast('רכישה אונליין דורשת קורס פרימיום ומחיר גדול מאפס', 'error');
-    return;
-  }
 
   const saveBtn = document.querySelector('#edit-course-modal .btn-primary');
   if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'שומר...'; }

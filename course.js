@@ -1037,42 +1037,9 @@ function shouldShowUpgradeCta() {
 
 function renderCourseUpgradeCta() {
   if (!shouldShowUpgradeCta()) return '';
-  const paymentEnabled = STATE.courseAccessSettings?.payment?.enabled === true;
   return `<button class="course-upgrade-side-btn" onclick="openCourseUpgradeModal()">
-    ${paymentEnabled ? '🛒 רכישת הקורס' : '⬆️ שדרוג'}
+    🛒 רכישת הקורס
   </button>`;
-}
-
-function closeCourseUpgradeModal() {
-  document.getElementById('course-upgrade-modal')?.remove();
-  document.body.style.overflow = '';
-}
-
-function closeCourseUpgradePaymentPanel() {
-  const panel = document.getElementById('course-upgrade-payment-panel');
-  if (!panel) return;
-  panel.style.display = 'none';
-}
-
-function openCourseUpgradePaymentPanel(planName, priceValue, phoneValue) {
-  const panel = document.getElementById('course-upgrade-payment-panel');
-  if (!panel) return;
-  const titleEl = document.getElementById('course-upgrade-payment-title');
-  const priceEl = document.getElementById('course-upgrade-payment-price');
-  const bitEl = document.getElementById('course-upgrade-payment-bit');
-  const phoneLink = document.getElementById('course-upgrade-payment-phone-link');
-  const phone = String(phoneValue || '').trim() || '053-4218878';
-  const normalizedPrice = Number.parseInt(String(priceValue ?? '0'), 10);
-  const safePrice = Number.isNaN(normalizedPrice) || normalizedPrice < 0 ? 0 : normalizedPrice;
-
-  if (titleEl) titleEl.textContent = `הצטרפות ל${planName || 'מסלול'}`;
-  if (priceEl) priceEl.textContent = `₪${safePrice}`;
-  if (bitEl) bitEl.style.display = safePrice > 0 ? 'block' : 'none';
-  if (phoneLink) {
-    phoneLink.textContent = phone;
-    phoneLink.setAttribute('href', `tel:${phone.replace(/[^\d+]/g, '')}`);
-  }
-  panel.style.display = 'block';
 }
 
 async function openCourseUpgradeModal() {
@@ -1081,115 +1048,17 @@ async function openCourseUpgradeModal() {
     const storeCourses = await fetchStoreCourses();
     const storeCourse = storeCourses.find(course => course.linkedCourseId === STATE.courseId);
     if (storeCourse) {
-      STATE.page = 'purchases';
-      STATE.courseId = null;
-      history.pushState({ page: 'purchases', courseId: null, examId: null }, '', '/purchases');
-      if (!document.getElementById('page')) renderNavbar();
-      await renderPurchasesPage(false);
-      await openPurchaseCourse(storeCourse.id);
+      if (storeCourse.options.length === 1) {
+        await openPurchaseCheckout(storeCourse.id, storeCourse.options[0].id);
+      } else {
+        await openStoreOptionsModal(storeCourse);
+      }
       return;
     }
   } catch (error) {
     console.warn('Could not load store purchase options:', error.message);
   }
-  document.getElementById('course-upgrade-modal')?.remove();
-
-  const settings = STATE.courseAccessSettings || DEFAULT_COURSE_ACCESS_SETTINGS;
-  const customHtml = String(settings.upgradeContentHtml || '').trim();
-  const payment = settings.payment || DEFAULT_COURSE_ACCESS_SETTINGS.payment;
-  const checkoutEnabled = payment.enabled === true && payment.price > 0;
-  const paymentSymbols = { ILS: '₪', USD: '$', EUR: '€', GBP: '£' };
-  const price = new Intl.NumberFormat('he-IL', {
-    minimumFractionDigits: payment.price % 1 ? 2 : 0,
-    maximumFractionDigits: 2,
-  }).format(payment.price);
-  const checkoutHtml = checkoutEnabled ? `
-    <section class="morning-checkout-card">
-      <div class="morning-checkout-badge">תשלום מאובטח באמצעות Morning</div>
-      <h3>${esc(STATE.courseName || 'גישה מלאה לקורס')}</h3>
-      <div class="morning-checkout-price">
-        <span>${paymentSymbols[payment.currency] || payment.currency} ${esc(price)}</span>
-        <small>גישה מלאה ל-${payment.durationDays} ימים</small>
-      </div>
-      <ul class="morning-checkout-benefits">
-        <li>גישה לכל השאלות, הנושאים והסרטונים בקורס</li>
-        <li>קבלה נשלחת אוטומטית</li>
-        <li>תשלום באשראי, Bit, Apple Pay או Google Pay בהתאם לדף התשלום של Morning</li>
-      </ul>
-      <label class="morning-terms-check">
-        <input type="checkbox" id="morning-purchase-terms">
-        <span>קראתי ואני מסכים/ה ל<a href="#" onclick="openPurchaseTerms(event)">תנאי השימוש</a></span>
-      </label>
-      <div id="morning-checkout-error" class="morning-checkout-error" hidden></div>
-      <button id="morning-checkout-submit" class="btn btn-primary morning-checkout-submit"
-        onclick="startCourseCheckout()">
-        המשך לתשלום מאובטח
-      </button>
-    </section>` : '';
-  const fallbackHtml = `
-    <div class="course-upgrade-fallback">
-      <h3>שדרוג למסלול פרימיום</h3>
-      <p>כדי לפתוח את כל הפיצ'רים בקורס זה, אפשר לשדרג למסלול פרימיום.</p>
-      <p>להתאמה אישית מלאה של תוכן זה, היכנס למסך ניהול קורסים בפאנל הניהול.</p>
-    </div>`;
-
-  const overlay = document.createElement('div');
-  overlay.id = 'course-upgrade-modal';
-  overlay.className = 'modal-overlay';
-  overlay.innerHTML = `
-    <div class="modal-card course-upgrade-modal-card">
-      <div class="modal-header">
-        <h3 style="margin:0;font-size:1.08rem">שדרוג לקורס פרימיום</h3>
-        <button class="modal-close" onclick="closeCourseUpgradeModal()">✕</button>
-      </div>
-      <div class="course-upgrade-modal-body">
-        ${checkoutHtml}
-        <div id="course-upgrade-custom-host"></div>
-      </div>
-      <div class="course-upgrade-modal-footer">
-        <button class="btn btn-secondary" onclick="closeCourseUpgradeModal()">סגור</button>
-      </div>
-      <div id="course-upgrade-payment-panel" class="course-upgrade-payment-panel" style="display:none">
-        <button class="course-upgrade-payment-close" onclick="closeCourseUpgradePaymentPanel()">✕</button>
-        <div id="course-upgrade-payment-title" class="course-upgrade-payment-title">סיום תהליך ההרשמה</div>
-        <p class="course-upgrade-payment-text">על מנת להשלים את הרישום למסלול ולפתוח את הגישה לתכנים, אנא צרו עמנו קשר בטלפון:</p>
-        <div class="course-upgrade-payment-phone">
-          <a id="course-upgrade-payment-phone-link" href="tel:0534218878">053-4218878</a>
-        </div>
-        <div id="course-upgrade-payment-bit" class="course-upgrade-payment-bit">
-          <p style="margin:0 0 .4rem;font-size:.85rem;color:#334155">ניתן להעביר את סכום המסלול ב-bit:</p>
-          <div id="course-upgrade-payment-price" class="course-upgrade-payment-price">₪0</div>
-          <p style="margin:.45rem 0 0;font-size:.78rem;color:#be185d;font-weight:700">חובה לציין את אימייל המשתמש בהערות ההעברה.</p>
-        </div>
-      </div>
-    </div>`;
-  document.body.appendChild(overlay);
-  document.body.style.overflow = 'hidden';
-  const host = document.getElementById('course-upgrade-custom-host');
-  const markup = customHtml || (checkoutEnabled ? '' : fallbackHtml);
-  if (markup && host && host.attachShadow) {
-    const shadow = host.attachShadow({ mode: 'open' });
-    shadow.innerHTML = markup;
-    shadow.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest('.plan-btn') : null;
-      if (!target) return;
-      const planName = target.getAttribute('data-plan') || target.textContent?.trim() || 'מסלול';
-      const priceValue = target.getAttribute('data-price') || '0';
-      const phoneValue = target.getAttribute('data-phone') || '';
-      openCourseUpgradePaymentPanel(planName, priceValue, phoneValue);
-    });
-  } else if (markup && host) {
-    host.innerHTML = markup;
-    host.addEventListener('click', (event) => {
-      const target = event.target instanceof Element ? event.target.closest('.plan-btn') : null;
-      if (!target) return;
-      const planName = target.getAttribute('data-plan') || target.textContent?.trim() || 'מסלול';
-      const priceValue = target.getAttribute('data-price') || '0';
-      const phoneValue = target.getAttribute('data-phone') || '';
-      openCourseUpgradePaymentPanel(planName, priceValue, phoneValue);
-    });
-  }
-  overlay.addEventListener('click', e => { if (e.target === overlay) closeCourseUpgradeModal(); });
+  toast('לא הוגדר מסלול רכישה לקורס זה. פנה למנהל המערכת.', 'error');
 }
 
 async function openPurchaseTerms(event) {
@@ -1216,68 +1085,7 @@ async function openPurchaseTerms(event) {
   }
 }
 
-async function startCourseCheckout() {
-  const terms = document.getElementById('morning-purchase-terms');
-  const button = document.getElementById('morning-checkout-submit');
-  const error = document.getElementById('morning-checkout-error');
-  if (error) { error.hidden = true; error.textContent = ''; }
-  if (!terms?.checked) {
-    if (error) {
-      error.textContent = 'יש לאשר את תנאי השימוש לפני התשלום';
-      error.hidden = false;
-    }
-    terms?.focus();
-    return;
-  }
-
-  const courseId = STATE.courseId;
-  const user = STATE.fireUser;
-  if (!courseId || !user) {
-    if (error) {
-      error.textContent = 'יש להתחבר מחדש לפני הרכישה';
-      error.hidden = false;
-    }
-    return;
-  }
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = 'יוצר דף תשלום מאובטח...';
-  }
-  try {
-    const idToken = await user.getIdToken();
-    const response = await fetch('/.netlify/functions/create-checkout', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ courseId, termsAccepted: true }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || `Checkout failed (${response.status})`);
-
-    const checkoutUrl = new URL(payload.checkoutUrl);
-    if (checkoutUrl.protocol !== 'https:') throw new Error('דף התשלום שקיבלנו אינו מאובטח');
-    window.location.assign(checkoutUrl.toString());
-  } catch (checkoutError) {
-    console.error('startCourseCheckout failed:', checkoutError);
-    if (error) {
-      error.textContent = checkoutError.message || 'שגיאה ביצירת דף התשלום';
-      error.hidden = false;
-    }
-    if (button) {
-      button.disabled = false;
-      button.textContent = 'המשך לתשלום מאובטח';
-    }
-  }
-}
-
 window.openCourseUpgradeModal = openCourseUpgradeModal;
-window.closeCourseUpgradeModal = closeCourseUpgradeModal;
-window.closeCourseUpgradePaymentPanel = closeCourseUpgradePaymentPanel;
-window.openPurchaseTerms = openPurchaseTerms;
-window.startCourseCheckout = startCourseCheckout;
 
 let _storeCoursesCache = null;
 
@@ -1380,7 +1188,29 @@ async function openPurchaseCourse(courseId) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
+async function openStoreOptionsModal(course) {
+  document.getElementById('store-options-modal')?.remove();
+  const modal = document.createElement('div');
+  modal.id = 'store-options-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-card store-options-modal-card">
+      <div class="modal-header">
+        <div>
+          <span style="font-size:.78rem;color:var(--muted)">בחירת מסלול</span>
+          <h3 style="margin:.15rem 0 0">${esc(course.title)}</h3>
+        </div>
+        <button class="modal-close" onclick="document.getElementById('store-options-modal').remove()">✕</button>
+      </div>
+      <div class="purchase-options-grid store-options-modal-grid">
+        ${course.options.map(option => purchaseOptionCard(course, option)).join('')}
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+}
+
 async function openPurchaseCheckout(courseId, optionId) {
+  document.getElementById('store-options-modal')?.remove();
   const courses = await fetchStoreCourses();
   const course = courses.find(item => item.id === courseId);
   const option = course?.options.find(item => item.id === optionId);

@@ -84,5 +84,13 @@ test('checkout session stores the trusted post-purchase tier', () => {
 test('course video locks route to the matching store course instead of legacy price HTML', () => {
   const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
   assert.match(courseSource, /course\.linkedCourseId === STATE\.courseId/);
-  assert.match(courseSource, /await openPurchaseCourse\(storeCourse\.id\)/);
+  assert.match(courseSource, /openStoreOptionsModal\(storeCourse\)|openPurchaseCheckout\(storeCourse\.id/);
+});
+
+test('legacy course-admin Morning checkout controls are removed', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, '..', 'admin.js'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  assert.doesNotMatch(adminHtml, /c-payment-enabled|c-payment-price|c-payment-duration/);
+  assert.doesNotMatch(adminSource, /edit-course-payment-enabled|edit-course-payment-price|edit-course-payment-duration/);
+  assert.doesNotMatch(adminSource, /startCourseCheckout/);
 });
