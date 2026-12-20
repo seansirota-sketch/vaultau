@@ -6515,7 +6515,16 @@ function openEditCourse(id) {
         </div>
         <div class="form-group"><label>כותרת ההצעה</label><input id="edit-course-promotion-title" value="${esc(accessSettings.promotion.title)}" placeholder="גשו לכל פתרונות הקורס"></div>
         <div class="form-group"><label>תת-כותרת</label><textarea id="edit-course-promotion-subtitle" rows="2">${esc(accessSettings.promotion.subtitle)}</textarea></div>
-        <div class="form-group"><label>קישור לתמונה (אופציונלי)</label><input id="edit-course-promotion-image" type="url" value="${esc(accessSettings.promotion.imageUrl)}" placeholder="https://..."></div>
+        <div class="form-group">
+          <label>תמונת הצעה</label>
+          <input id="edit-course-promotion-image-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+          <input id="edit-course-promotion-image" type="hidden" value="${esc(accessSettings.promotion.imageUrl)}">
+          <small id="edit-course-promotion-image-status" style="color:var(--muted)">
+            ${accessSettings.promotion.imageUrl ? 'קיימת תמונה שמורה' : 'JPG, PNG, WebP או GIF עד 5MB'}
+          </small>
+          ${accessSettings.promotion.imageUrl ? `<img src="${esc(accessSettings.promotion.imageUrl)}" alt="תצוגה מקדימה"
+            style="display:block;max-width:100%;max-height:180px;margin-top:.5rem;border-radius:8px">` : ''}
+        </div>
         <div class="form-group"><label>נקודות יתרון — כל שורה נקודה</label><textarea id="edit-course-promotion-bullets" rows="4">${esc(accessSettings.promotion.bullets.join('\n'))}</textarea></div>
       </div>
 
@@ -6572,6 +6581,27 @@ async function saveEditCourse() {
   const creditsRaw  = document.getElementById('edit-course-credits').value.trim();
   const creditPoints = parseFloat(creditsRaw);
   const tier = document.getElementById('edit-course-tier')?.value || 'free';
+  const promotionImageInput = document.getElementById('edit-course-promotion-image-file');
+  let promotionImageUrl = document.getElementById('edit-course-promotion-image')?.value || '';
+  if (promotionImageInput?.files?.[0]) {
+    const file = promotionImageInput.files[0];
+    if (!file.type.startsWith('image/') || file.size > 5 * 1024 * 1024) {
+      toast('התמונה חייבת להיות עד 5MB בפורמט תמונה', 'error');
+      return;
+    }
+    const status = document.getElementById('edit-course-promotion-image-status');
+    if (status) status.textContent = 'מעלה תמונה...';
+    try {
+      const safeName = sanitizeStorageFileName(file.name);
+      const ref = storage.ref(`course-promotions/${id}/${Date.now()}-${safeName}`);
+      await ref.put(file);
+      promotionImageUrl = await ref.getDownloadURL();
+    } catch (uploadError) {
+      toast('שגיאה בהעלאת תמונת ההצעה: ' + uploadError.message, 'error');
+      return;
+    }
+  }
+
   const accessSettings = normalizeCourseAccessSettings({
     tier,
     freeLimits: {
@@ -6588,7 +6618,7 @@ async function saveEditCourse() {
       badge: document.getElementById('edit-course-promotion-badge')?.value || '',
       title: document.getElementById('edit-course-promotion-title')?.value || '',
       subtitle: document.getElementById('edit-course-promotion-subtitle')?.value || '',
-      imageUrl: document.getElementById('edit-course-promotion-image')?.value || '',
+      imageUrl: promotionImageUrl,
       bullets: parsePromotionBullets(document.getElementById('edit-course-promotion-bullets')?.value || ''),
       buttonText: document.getElementById('edit-course-promotion-button')?.value || 'המשך לרכישה',
     },
