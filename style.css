@@ -380,7 +380,7 @@ body {
 }
 .user-inbox-body {
   padding: 1rem 1.25rem;
-  overflow-y: auto;
+  overflow: visible;
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
@@ -701,8 +701,9 @@ body {
 .course-promotion-card {
   width: min(96vw, 1060px);
   display: block;
-  max-height: min(88vh, 760px);
-  overflow: hidden;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 0;
   position: relative;
 }
@@ -873,7 +874,7 @@ body {
 }
 .store-course-editor-card {
   width: min(94vw, 860px);
-  max-height: 88vh;
+  max-height: calc(100dvh - 2rem);
   overflow: auto;
 }
 .store-option-editor { margin-top: .75rem; background: #f8fafc; }
@@ -2342,10 +2343,15 @@ mjx-container { direction: ltr; }
   .qv-part-text { font-size: .93rem; overflow-wrap: anywhere; }
   .math-display { max-width: 100%; }
   .qv-image { max-height: 70vh; }
-  .modal-overlay, .gemini-modal-overlay, .video-modal-overlay { padding: .5rem; align-items: flex-end; }
+  .modal-overlay, .gemini-modal-overlay, .video-modal-overlay {
+    padding: .5rem;
+    align-items: flex-start;
+    overflow-y: auto;
+  }
   .modal-card, .gemini-modal, .video-modal-card, .admin-modal {
     width: 100%;
     max-height: 94dvh;
+    margin: auto 0;
     border-radius: 16px 16px 10px 10px;
   }
   .toast-wrap, #rp-toast-wrap {
@@ -2726,12 +2732,17 @@ mjx-container { direction: ltr; }
   display: flex; align-items: center; justify-content: center;
   z-index: 10000; padding: 1rem;
   backdrop-filter: blur(2px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal-card {
   background: #fff; border-radius: 16px;
   width: min(94vw, 520px);
   box-shadow: 0 20px 60px rgba(0,0,0,.3);
-  direction: rtl; overflow: hidden;
+  direction: rtl;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal-header {
   display: flex; align-items: center; justify-content: space-between;
@@ -3170,6 +3181,8 @@ mjx-container { direction: ltr; }
   z-index: 10500; padding: 1rem;
   backdrop-filter: blur(3px);
   animation: fadeIn .15s ease;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .video-modal-card {
   background: #1a1a2e;
