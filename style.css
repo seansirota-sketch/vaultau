@@ -814,6 +814,20 @@ body {
   width: 100%;
   justify-content: center;
 }
+.purchase-field-error {
+  min-height: 1rem;
+  margin-top: .25rem;
+  color: #b91c1c;
+  font-size: .78rem;
+  line-height: 1.35;
+}
+.purchase-checkout-form .purchase-input-invalid {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, .1);
+}
+.purchase-terms-check:has(+ .purchase-field-error:not(:empty)) {
+  color: #b91c1c;
+}
 .purchase-terms-check {
   display: flex;
   align-items: flex-start;
