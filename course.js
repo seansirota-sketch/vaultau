@@ -4,6 +4,12 @@ function isVideoPreviewLimited(accessTier) {
   return accessTier === 'premium' && isVideoLockedForCurrentCourse(accessTier);
 }
 
+function shouldShowVideoLock(video) {
+  if (!video || !isVideoLockedForCurrentCourse(video.accessTier || 'free')) return false;
+  const previewSeconds = Number(video.previewSeconds);
+  return !Number.isFinite(previewSeconds) || previewSeconds <= 0;
+}
+
 /**
  * Format question/sub text for display:
  * - Splits at display math ($$...$$  or  \[...\])
@@ -4528,8 +4534,8 @@ async function renderVideosTab(exams) {
     const { q, qi, examLabel } = entry;
     const title = `${examLabel} שאלה ${qi + 1}`;
     const hasLockedVideo = (
-      isVideoLockedForCurrentCourse(videoMap[q.id]?.accessTier || 'free') ||
-      (q.subs || q.parts || []).some(s => isVideoLockedForCurrentCourse(videoMap[s.id]?.accessTier || 'free'))
+      shouldShowVideoLock(videoMap[q.id]) ||
+      (q.subs || q.parts || []).some(s => shouldShowVideoLock(videoMap[s.id]))
     );
     return `<details class="vt-item" data-qid="${esc(q.id)}" data-idx="${idx}">
       <summary class="vt-summary">
@@ -4880,7 +4886,7 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
       const sAllowAI = s.allowAIGen === true;
       const sIsBonus = s.isBonus === true;
       const sVideo = videoMap[s.id] || null;
-      const sVideoLocked = Boolean(sVideo) && isVideoLockedForCurrentCourse(sVideo.accessTier || 'free');
+      const sVideoLocked = shouldShowVideoLock(sVideo);
       return `<div class="qv-part${sIsBonus ? ' qv-part-bonus' : ''}" id="si-${s.id}">
         <div class="qv-part-head">
           <span class="qv-part-lbl">${sIsBonus ? '⭐ ' : ''}${rawLabel}</span>
@@ -4902,7 +4908,7 @@ function renderQuestionCard(q, qi, starred, userVotes = {}, videoMap = {}, isAdm
   }
 
   const qVideo = videoMap[q.id] || null;
-  const qVideoLocked = Boolean(qVideo) && isVideoLockedForCurrentCourse(qVideo.accessTier || 'free');
+  const qVideoLocked = shouldShowVideoLock(qVideo);
   const mcHtml = renderMultipleChoiceQuestion(q);
   return `<div class="qv-card${isBonus ? ' qv-card-bonus' : ''}" id="qc-${q.id}" data-subject="${esc(subject)}" data-subjects="${esc(subjectTags.join('|'))}">
     <div class="qv-head${isBonus ? ' qv-head-bonus' : ''}">
@@ -6739,29 +6745,6 @@ function openVideoModalFromBtn(btn) {
   const previewRaw = Number(btn?.dataset?.previewSeconds);
   const previewSeconds = Number.isFinite(previewRaw) ? Math.max(0, Math.floor(previewRaw)) : 0;
   const premiumPreview = isVideoPreviewLimited(accessTier);
-  if (accessTier === 'premium' && previewSeconds === 0 && !isPremiumUnlockedForCourse()) {
-    const maxVideos = getCourseFreeLimit('maxVideoOpens');
-    if (maxVideos >= 0) {
-      const courseId = STATE.courseId || '';
-      const accessMap = { ...(STATE.userData?.freeVideoAccessByCourse || {}) };
-      const opened = Array.isArray(accessMap[courseId]) ? [...accessMap[courseId]] : [];
-      if (!opened.includes(entityId) && opened.length >= maxVideos) {
-        openCourseUpgradeModal();
-        return;
-      }
-      if (entityId && !opened.includes(entityId)) {
-        opened.push(entityId);
-        accessMap[courseId] = opened;
-        STATE.userData = { ...(STATE.userData || {}), freeVideoAccessByCourse: accessMap };
-        const uid = STATE.fireUser?.uid;
-        if (uid) {
-          saveUserData(uid, { freeVideoAccessByCourse: accessMap }).catch(err => {
-            console.warn('Failed to save freeVideoAccessByCourse:', err);
-          });
-        }
-      }
-    }
-  }
   openVideoModal(libraryId, videoId, title, entityId, entityLabel, premiumPreview ? previewSeconds : null);
 }
 
