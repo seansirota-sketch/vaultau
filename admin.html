@@ -543,6 +543,11 @@
                 <option value="premium">קורס פרימיום (עם מגבלות לחינם)</option>
               </select>
             </div>
+            <div class="form-group">
+              <label>Purchase Plan ID (לקורס פרימיום)</label>
+              <input id="c-purchase-plan-id" type="text" placeholder="linear-1a-semester">
+              <small style="color:var(--muted)">מזהה plan ID מתוך ניהול רכישות וקורסים</small>
+            </div>
           </div>
           <div class="form-row">
             <div class="form-group">
@@ -573,38 +578,6 @@
               <label>נושאים שמותרים לסינון בחינם (אופציונלי)</label>
               <textarea id="c-free-subjects" rows="3" placeholder="כל שורה = נושא אחד&#10;אם ריק: כל הנושאים מותרים"></textarea>
               <small style="color:var(--muted)">בשדה זה מגדירים allowlist לנושאים שמסלול חינם יוכל לסנן</small>
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group" style="flex:1">
-              <label>תוכן חלון שדרוג (HTML, אופציונלי)</label>
-              <textarea id="c-upgrade-content" rows="5" placeholder="<h3>בחר מסלול</h3>&#10;<div class='plans-grid'>...</div>"></textarea>
-              <small style="color:var(--muted)">יופיע בחלון “שדרוג” למשתמשי חינם בקורס פרימיום. אפשר להזין HTML מלא (למשל 3/2/1 עמודות).</small>
-            </div>
-          </div>
-          <div style="padding:.9rem;border:1px solid var(--border);border-radius:10px;background:#f8fafc;margin-bottom:1rem">
-            <label style="display:flex;align-items:center;gap:.5rem;font-weight:700;cursor:pointer">
-              <input id="c-payment-enabled" type="checkbox">
-              הפעל רכישה מאובטחת ב-Morning
-            </label>
-            <div class="form-row" style="margin-top:.75rem">
-              <div class="form-group">
-                <label>מחיר</label>
-                <input id="c-payment-price" type="number" min="1" step="0.01" placeholder="99">
-              </div>
-              <div class="form-group">
-                <label>מטבע</label>
-                <select id="c-payment-currency">
-                  <option value="ILS">ILS</option>
-                  <option value="USD">USD</option>
-                  <option value="EUR">EUR</option>
-                  <option value="GBP">GBP</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label>תקופת גישה בימים</label>
-                <input id="c-payment-duration" type="number" min="1" max="3650" step="1" value="365">
-              </div>
             </div>
           </div>
           <div style="display:flex;justify-content:flex-end">

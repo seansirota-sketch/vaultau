@@ -110,6 +110,17 @@ exports.handler = async (event) => {
         return json(404, { error: 'Selected purchase option was not found' }, origin);
       }
       const selected = storeCourse.options.find(option => option.id === optionId);
+      if (courseId) {
+        const requestedCourseSnap = await db.collection('courses').doc(courseId).get();
+        if (!requestedCourseSnap.exists) return json(404, { error: 'Linked course was not found' }, origin);
+        const requestedCourse = requestedCourseSnap.data() || {};
+        const linkedCourseId = String(storeCourse.linkedCourseId || '');
+        const linkedByTitle = String(storeCourse.title || '').trim() === String(requestedCourse.name || '').trim();
+        if (linkedCourseId && linkedCourseId !== courseId && !linkedByTitle) {
+          return json(409, { error: 'Purchase course does not match the selected site course' }, origin);
+        }
+        storeCourse = { ...storeCourse, linkedCourseId: courseId };
+      }
       payment = {
         amount: selected.price,
         currency: 'ILS',

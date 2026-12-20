@@ -71,6 +71,7 @@ test('admin purchase management is backed by store_courses', () => {
   assert.match(adminSource, /toggleStoreCourse/);
   assert.match(adminSource, /store-course-post-tier/);
   assert.match(adminSource, /רמת המשתמש אחרי הרכישה/);
+  assert.match(adminSource, /<select id="store-course-linked">/);
 });
 
 test('checkout session stores the trusted post-purchase tier', () => {
@@ -84,5 +85,24 @@ test('checkout session stores the trusted post-purchase tier', () => {
 test('course video locks route to the matching store course instead of legacy price HTML', () => {
   const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
   assert.match(courseSource, /course\.linkedCourseId === STATE\.courseId/);
-  assert.match(courseSource, /await openPurchaseCourse\(storeCourse\.id\)/);
+  assert.match(courseSource, /openStoreOptionsModal\(storeCourse\)|openPurchaseCheckout\(storeCourse\.id/);
+  assert.match(courseSource, /String\(course\.title \|\| ''\)\.trim\(\) === currentCourseName/);
+});
+
+test('legacy course-admin Morning checkout controls are removed', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, '..', 'admin.js'), 'utf8');
+  const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+  assert.doesNotMatch(adminHtml, /c-payment-enabled|c-payment-price|c-payment-duration/);
+  assert.doesNotMatch(adminSource, /edit-course-payment-enabled|edit-course-payment-price|edit-course-payment-duration/);
+  assert.doesNotMatch(adminSource, /startCourseCheckout/);
+});
+
+test('premium course can point directly to a store plan ID', () => {
+  const adminSource = fs.readFileSync(path.join(__dirname, '..', 'admin.js'), 'utf8');
+  const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
+  assert.match(adminSource, /c-purchase-plan-id/);
+  assert.match(adminSource, /edit-course-purchase-plan-id/);
+  assert.match(courseSource, /option\.planId === planId/);
+  assert.match(courseSource, /openCoursePromotionModal/);
+  assert.match(courseSource, /continueCoursePurchase/);
 });
