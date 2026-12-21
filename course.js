@@ -71,25 +71,52 @@ function formatMathText(text, inlineImages = null) {
   }).join('');
 }
 
-function typesetMathElements(elements) {
-  if (window.MathJax?.typesetPromise) {
-    return window.MathJax.typesetPromise(elements);
-  }
-  return new Promise(resolve => {
-    window.addEventListener('vaultau:mathjax-ready', () => {
-      if (!window.MathJax?.typesetPromise) return resolve();
-      window.MathJax.typesetPromise(elements)
-        .then(resolve)
-        .catch(err => {
-          console.warn('MathJax typeset error:', err);
-          resolve();
-        });
-    }, { once: true });
+let _mathJaxLoadPromise = null;
+
+function loadMathJax() {
+  if (window.MathJax?.typesetPromise) return Promise.resolve(window.MathJax);
+  if (_mathJaxLoadPromise) return _mathJaxLoadPromise;
+
+  _mathJaxLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.id = 'mathjax-script';
+    script.src = 'https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js';
+    script.async = true;
+    script.onload = () => {
+      if (window.MathJax?.typesetPromise) {
+        window.dispatchEvent(new Event('vaultau:mathjax-ready'));
+        resolve(window.MathJax);
+      } else {
+        _mathJaxLoadPromise = null;
+        reject(new Error('MathJax did not initialize'));
+      }
+    };
+    script.onerror = () => {
+      _mathJaxLoadPromise = null;
+      reject(new Error('MathJax failed to load'));
+    };
+    document.head.appendChild(script);
   });
+  return _mathJaxLoadPromise;
+}
+
+function elementContainsMath(element) {
+  return /\$|\\\(|\\\[/.test(element?.textContent || '');
+}
+
+async function typesetMathElements(elements) {
+  const mathElements = (elements || []).filter(elementContainsMath);
+  if (!mathElements.length) return;
+  try {
+    const mathJax = await loadMathJax();
+    await mathJax.typesetPromise(mathElements);
+  } catch (error) {
+    console.warn('MathJax typeset error:', error);
+  }
 }
 
 function typesetExamQuestions(container) {
-  const cards = [...container.querySelectorAll('.qv-card')];
+  const cards = [...container.querySelectorAll('.qv-card')].filter(elementContainsMath);
   if (!cards.length) return;
   if (!('IntersectionObserver' in window)) {
     typesetMathElements(cards).catch(err => console.warn('MathJax typeset error:', err));
@@ -136,13 +163,15 @@ function normalizeQuestionSubject(raw) {
 // Map of topicId → display name for the current course, populated by
 // loadCourseTopicNames(). Empty until loaded; all lookups fall back safely.
 const TOPIC_NAMES = {};
+let _loadedCourseTopicNamesId = null;
 
 async function loadCourseTopicNames(courseId) {
-  if (!courseId) return;
+  if (!courseId || courseId === _loadedCourseTopicNamesId) return;
   try {
     const snap = await db.collection('courses').doc(courseId).collection('topics').get();
     Object.keys(TOPIC_NAMES).forEach(k => delete TOPIC_NAMES[k]);
     snap.forEach(d => { TOPIC_NAMES[d.id] = (d.data().name || d.id); });
+    _loadedCourseTopicNamesId = courseId;
   } catch (_e) { /* non-fatal: legacy `subject` remains the fallback */ }
 }
 
@@ -1095,8 +1124,10 @@ function renderCourseUpgradeCta() {
 
 async function openCourseUpgradeModal() {
   if (!shouldShowUpgradeCta()) return;
+  const loadingModal = _storeCoursesCache ? null : showPurchaseLoadingModal();
   try {
     const storeCourses = await fetchStoreCourses();
+    if (loadingModal && !loadingModal.isConnected) return;
     const currentCourseName = String(STATE.courseName || '').trim();
     const planId = String(STATE.courseAccessSettings?.purchasePlanId || '').trim();
     const storeCourseByPlan = planId
@@ -1125,7 +1156,11 @@ async function openCourseUpgradeModal() {
     }
   } catch (error) {
     console.warn('Could not load store purchase options:', error.message);
+    closePurchaseLoadingModal();
+    toast(error.message || 'לא ניתן לטעון אפשרויות רכישה כרגע', 'error');
+    return;
   }
+  closePurchaseLoadingModal();
   toast('לא הוגדר מסלול רכישה לקורס זה. פנה למנהל המערכת.', 'error');
 }
 
@@ -1140,6 +1175,7 @@ async function continueCoursePurchase(storeCourse, selectedOption, linkedCourseI
 }
 
 async function openCoursePromotionModal(storeCourse, planId, onContinue) {
+  closePurchaseLoadingModal();
   document.getElementById('course-promotion-modal')?.remove();
   const promotion = STATE.courseAccessSettings?.promotion || DEFAULT_COURSE_ACCESS_SETTINGS.promotion;
   const selectedOption = planId
@@ -1226,14 +1262,56 @@ async function openPurchaseTerms(event) {
 window.openCourseUpgradeModal = openCourseUpgradeModal;
 
 let _storeCoursesCache = null;
+let _storeCoursesPromise = null;
 
 async function fetchStoreCourses() {
   if (_storeCoursesCache) return _storeCoursesCache;
-  const response = await fetch('/.netlify/functions/store-courses');
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.error || 'לא ניתן לטעון את הקורסים לרכישה');
-  _storeCoursesCache = Array.isArray(payload.courses) ? payload.courses : [];
-  return _storeCoursesCache;
+  if (_storeCoursesPromise) return _storeCoursesPromise;
+  _storeCoursesPromise = (async () => {
+    const response = await fetch('/.netlify/functions/store-courses');
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || 'לא ניתן לטעון את הקורסים לרכישה');
+    _storeCoursesCache = Array.isArray(payload.courses) ? payload.courses : [];
+    return _storeCoursesCache;
+  })();
+  try {
+    return await _storeCoursesPromise;
+  } finally {
+    _storeCoursesPromise = null;
+  }
+}
+
+function scheduleStoreCoursesWarmup() {
+  if (_storeCoursesCache || _storeCoursesPromise) return;
+  const warm = () => fetchStoreCourses().catch(error => {
+    console.warn('Could not warm store purchase options:', error.message);
+  });
+  if ('requestIdleCallback' in window) requestIdleCallback(warm, { timeout: 2500 });
+  else setTimeout(warm, 0);
+}
+
+function closePurchaseLoadingModal() {
+  document.getElementById('purchase-loading-modal')?.remove();
+}
+
+function showPurchaseLoadingModal() {
+  closePurchaseLoadingModal();
+  const modal = document.createElement('div');
+  modal.id = 'purchase-loading-modal';
+  modal.className = 'modal-overlay';
+  modal.innerHTML = `
+    <div class="modal-card purchase-checkout-card" role="dialog" aria-modal="true" aria-label="טוען אפשרויות רכישה">
+      <button class="modal-close" onclick="document.getElementById('purchase-loading-modal').remove()">✕</button>
+      <div style="text-align:center;padding:2.5rem 1rem">
+        <div class="spinner" style="margin:0 auto 1rem"></div>
+        <strong>פותח אפשרויות רכישה…</strong>
+      </div>
+    </div>`;
+  document.body.appendChild(modal);
+  modal.addEventListener('click', event => {
+    if (event.target === modal) closePurchaseLoadingModal();
+  });
+  return modal;
 }
 
 function purchaseOptionCard(course, option, linkedCourseId = '') {
@@ -1327,6 +1405,7 @@ async function openPurchaseCourse(courseId) {
 }
 
 async function openStoreOptionsModal(course, linkedCourseId = '') {
+  closePurchaseLoadingModal();
   document.getElementById('store-options-modal')?.remove();
   const modal = document.createElement('div');
   modal.id = 'store-options-modal';
@@ -1348,6 +1427,7 @@ async function openStoreOptionsModal(course, linkedCourseId = '') {
 }
 
 async function openPurchaseCheckout(courseId, optionId, linkedCourseId = '') {
+  closePurchaseLoadingModal();
   document.getElementById('store-options-modal')?.remove();
   const courses = await fetchStoreCourses();
   const course = courses.find(item => item.id === courseId);
@@ -4001,11 +4081,12 @@ async function renderCourse() {
     // Check if user is admin
     const isAdmin = STATE.userData?.role === 'admin';
     
-    // Fetch the course directly by ID
-    const courseDoc = await db.collection('courses').doc(STATE.courseId).get();
-    if (!courseDoc.exists) return goHome();
-    
-    const course = { ...courseDoc.data(), id: courseDoc.id };
+    let course = (STATE.courses || []).find(item => item.id === STATE.courseId) || null;
+    if (!course) {
+      const courseDoc = await db.collection('courses').doc(STATE.courseId).get();
+      if (!courseDoc.exists) return goHome();
+      course = { ...courseDoc.data(), id: courseDoc.id };
+    }
     STATE.courseAccessSettings = normalizeCourseAccessSettings(course.accessSettings);
     STATE.courseName = course.name || '';
     if (!STATE.subjectFilters) STATE.subjectFilters = {};
@@ -4030,9 +4111,11 @@ async function renderCourse() {
       _ga('view_course', { course_code: _cc() });
     }
 
-    // Fetch exams (with cache)
-    // Always re-fetch exams so pdfUrl and other updates are reflected immediately
-    STATE.exams[STATE.courseId] = await fetchExamsForCourse(STATE.courseId);
+    // Reuse the exam documents while navigating tabs or returning from an
+    // exam during the same session instead of fetching the whole set again.
+    if (!STATE.exams[STATE.courseId]) {
+      STATE.exams[STATE.courseId] = await fetchExamsForCourse(STATE.courseId);
+    }
     const exams = STATE.exams[STATE.courseId];
 
     // Load the course's canonical topic names (id → display name) so cached
@@ -4120,6 +4203,7 @@ async function renderCourse() {
     else if (STATE.tab === 'videos') renderVideosTab(exams);
     else if (STATE.tab === 'mine') renderMyAssignedExamsInCourseTab(course, myCourseExams);
     else renderExamsTab(course, exams, years, semesters, moeds, lecturers);
+    if (shouldShowUpgradeCta()) scheduleStoreCoursesWarmup();
 
   } catch (e) {
     page.innerHTML = `<div class="container">
@@ -4880,6 +4964,7 @@ async function renderExam() {
             )).join('')}
         </div>
       </div>`;
+    if (shouldShowUpgradeCta()) scheduleStoreCoursesWarmup();
 
     // Set text via innerHTML after DOM is built (safe for LaTeX/HTML)
     questions.forEach(q => {
