@@ -2018,6 +2018,8 @@ mjx-container { direction: ltr; }
   overflow: hidden;
   box-shadow: none;
   transition: box-shadow .14s, border-color .14s;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 360px;
 }
 .qv-card:hover { box-shadow: 0 2px 10px rgba(0,0,0,.08); border-color: #cfd3d9; }
 .qv-head {
