@@ -10,6 +10,19 @@ function shouldShowVideoLock(video) {
   return !Number.isFinite(previewSeconds) || previewSeconds <= 0;
 }
 
+function isVideoFreeToWatch(video) {
+  if (!video || (video.accessTier || 'free') !== 'premium') return !!video;
+  const previewSeconds = Number(video.previewSeconds);
+  return Number.isFinite(previewSeconds) && previewSeconds > 0;
+}
+
+function getExamLecturerNames(exam) {
+  const lecturers = Array.isArray(exam?.lecturers)
+    ? exam.lecturers
+    : (exam?.lecturer ? [exam.lecturer] : []);
+  return [...new Set(lecturers.map(name => String(name || '').trim()).filter(Boolean))];
+}
+
 /**
  * Format question/sub text for display:
  * - Splits at display math ($$...$$  or  \[...\])
@@ -4624,6 +4637,17 @@ async function renderVideosTab(exams) {
   const starred   = STATE.userData?.starredQuestions || [];
   const userVotes = STATE.userData?.difficultyVotes  || {};
   const isAdmin   = STATE.userData?.role === 'admin';
+  const filterMeta = entries.map(({ exam, q }) => {
+    const videos = [videoMap[q.id]]
+      .concat((q.subs || q.parts || []).map(sub => videoMap[sub.id]))
+      .filter(Boolean);
+    return {
+      lecturers: getExamLecturerNames(exam),
+      hasFreeVideo: videos.some(isVideoFreeToWatch),
+    };
+  });
+  const lecturerNames = [...new Set(filterMeta.flatMap(meta => meta.lecturers))]
+    .sort((a, b) => a.localeCompare(b, 'he'));
 
   const html = entries.map((entry, idx) => {
     const { q, qi, examLabel } = entry;
@@ -4644,15 +4668,76 @@ async function renderVideosTab(exams) {
 
   tc.innerHTML = `
     <div class="vt-toolbar">
+      <label class="vt-free-filter">
+        <input type="checkbox" id="vt-free-only">
+        <span>לצפייה חינם</span>
+      </label>
+      ${lecturerNames.length ? `
+        <details class="vt-lecturer-filter" id="vt-lecturer-filter">
+          <summary><span id="vt-lecturer-filter-label">שם מרצה: הכל</span><span aria-hidden="true">▾</span></summary>
+          <div class="vt-lecturer-options">
+            ${lecturerNames.map(name => `
+              <label>
+                <input type="checkbox" name="vt-lecturer" value="${esc(name)}">
+                <span>${esc(name)}</span>
+              </label>`).join('')}
+          </div>
+        </details>` : ''}
+      <button class="btn btn-secondary btn-sm" id="vt-clear-filters" type="button">איפוס</button>
+      <span class="vt-filter-count" id="vt-filter-count"></span>
       <button class="btn vt-toggle-all" id="vt-toggle-all" data-state="collapsed">פתח הכל</button>
     </div>
-    <div class="vt-list">${html}</div>`;
+    <div class="vt-list">${html}</div>
+    <div class="empty vt-empty-filtered" id="vt-empty-filtered" hidden>
+      <span class="ei">🎬</span>
+      <h3>לא נמצאו סרטונים מתאימים</h3>
+      <p>אפשר לשנות את המסננים כדי לראות תוצאות נוספות</p>
+    </div>`;
+
+  const applyVideoFilters = () => {
+    const selectedLecturers = new Set(
+      [...tc.querySelectorAll('input[name="vt-lecturer"]:checked')].map(input => input.value)
+    );
+    const freeOnly = document.getElementById('vt-free-only')?.checked === true;
+    let visibleCount = 0;
+
+    tc.querySelectorAll('details.vt-item').forEach(item => {
+      const meta = filterMeta[Number(item.dataset.idx)];
+      const lecturerMatches = !selectedLecturers.size
+        || meta.lecturers.some(name => selectedLecturers.has(name));
+      const visible = lecturerMatches && (!freeOnly || meta.hasFreeVideo);
+      item.hidden = !visible;
+      if (visible) visibleCount += 1;
+    });
+
+    const count = document.getElementById('vt-filter-count');
+    if (count) count.textContent = `${visibleCount} סרטונים`;
+    const label = document.getElementById('vt-lecturer-filter-label');
+    if (label) {
+      label.textContent = selectedLecturers.size
+        ? `שם מרצה: ${selectedLecturers.size}`
+        : 'שם מרצה: הכל';
+    }
+    const empty = document.getElementById('vt-empty-filtered');
+    if (empty) empty.hidden = visibleCount > 0;
+  };
+
+  tc.querySelectorAll('input[name="vt-lecturer"], #vt-free-only').forEach(input => {
+    input.addEventListener('change', applyVideoFilters);
+  });
+  document.getElementById('vt-clear-filters')?.addEventListener('click', () => {
+    tc.querySelectorAll('input[name="vt-lecturer"], #vt-free-only').forEach(input => {
+      input.checked = false;
+    });
+    applyVideoFilters();
+  });
+  applyVideoFilters();
 
   const toggleAllBtn = document.getElementById('vt-toggle-all');
   if (toggleAllBtn) {
     toggleAllBtn.addEventListener('click', () => {
       const expand = toggleAllBtn.dataset.state !== 'expanded';
-      tc.querySelectorAll('details.vt-item').forEach(d => { d.open = expand; });
+      tc.querySelectorAll('details.vt-item:not([hidden])').forEach(d => { d.open = expand; });
       toggleAllBtn.dataset.state = expand ? 'expanded' : 'collapsed';
       toggleAllBtn.textContent = expand ? 'סגור הכל' : 'פתח הכל';
     });
