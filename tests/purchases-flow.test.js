@@ -83,9 +83,10 @@ test('admin purchase management is backed by store_courses', () => {
   assert.match(adminSource, /store-course-post-tier/);
   assert.match(adminSource, /רמת המשתמש אחרי הרכישה/);
   assert.match(adminSource, /<select id="store-course-linked">/);
-  assert.match(adminSource, /purchase_click_stats/);
+  assert.match(adminSource, /track-purchase-entry/);
   assert.match(adminSource, /כניסות למחיר ולרכישה/);
   assert.match(adminSource, /sources\?\.video/);
+  assert.doesNotMatch(adminSource, /collection\('purchase_click_stats'\)/);
 });
 
 test('purchase entries accept only supported course and source values', () => {
@@ -105,6 +106,16 @@ test('purchase entry tracking covers course, video, and main catalog flows', () 
   assert.match(courseSource, /recordPurchaseEntry\(course, 'main'\)/);
   assert.match(courseSource, /role.*admin/);
   assert.match(courseSource, /track-purchase-entry/);
+});
+
+test('purchase entry function exposes admin-only aggregate reads', () => {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'netlify', 'functions', 'track-purchase-entry.js'),
+    'utf8'
+  );
+  assert.match(source, /event\.httpMethod === 'GET'/);
+  assert.match(source, /Admin access is required/);
+  assert.match(source, /collection\('purchase_click_stats'\)\.get\(\)/);
 });
 
 test('checkout session stores the trusted post-purchase tier', () => {

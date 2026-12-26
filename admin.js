@@ -6922,12 +6922,18 @@ async function renderStoreCoursesAdmin() {
       ...doc.data(),
       order: Number.isFinite(Number(doc.data().order)) ? Number(doc.data().order) : index,
     }));
-    const clickStatsSnaps = await Promise.all(_storeAdminCourses.map(course =>
-      db.collection('purchase_click_stats').doc(course.id).get()
-    ));
-    const clickStats = new Map(clickStatsSnaps
-      .filter(statSnap => statSnap.exists)
-      .map(statSnap => [statSnap.id, statSnap.data()]));
+    const idToken = await firebase.auth().currentUser?.getIdToken();
+    if (!idToken) throw new Error('נדרש להתחבר מחדש לטעינת נתוני הרכישות');
+    const clickStatsResponse = await fetch('/.netlify/functions/track-purchase-entry', {
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+    const clickStatsPayload = await clickStatsResponse.json().catch(() => ({}));
+    if (!clickStatsResponse.ok) {
+      throw new Error(clickStatsPayload.error || 'לא ניתן לטעון נתוני כניסות לרכישה');
+    }
+    const clickStats = new Map(Object.entries(clickStatsPayload.stats || {}));
     if (!_storeAdminCourses.length) {
       wrap.innerHTML = `
         <div class="empty" style="padding:2rem">

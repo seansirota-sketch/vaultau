@@ -13,7 +13,7 @@ function corsHeaders(origin) {
     'Access-Control-Allow-Origin': allow,
     Vary: 'Origin',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   };
 }
 
@@ -35,8 +35,48 @@ function parsePurchaseEntry(body) {
 exports.handler = async (event) => {
   const origin = event.headers.origin || event.headers.Origin || '';
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: corsHeaders(origin), body: '' };
-  if (event.httpMethod !== 'POST') return json(405, { error: 'Method Not Allowed' }, origin);
+  if (!['GET', 'POST'].includes(event.httpMethod)) return json(405, { error: 'Method Not Allowed' }, origin);
   if (origin && !ALLOWED_ORIGINS.includes(origin)) return json(403, { error: 'Origin is not allowed' }, origin);
+
+  const firebaseAdmin = getFirebaseAdmin();
+  if (!firebaseAdmin) return json(500, { error: 'Server misconfiguration: Firebase Admin not initialized' }, origin);
+  const db = firebaseAdmin.firestore();
+  const authHeader = event.headers.authorization || event.headers.Authorization || '';
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+
+  if (event.httpMethod === 'GET') {
+    if (!idToken) return json(401, { error: 'Missing Authorization bearer token' }, origin);
+    let caller;
+    try {
+      caller = await firebaseAdmin.auth().verifyIdToken(idToken);
+    } catch (error) {
+      console.warn('track-purchase-entry admin token verification failed:', error.message);
+      return json(401, { error: 'Invalid ID token' }, origin);
+    }
+    const userSnap = await db.collection('users').doc(caller.uid).get();
+    if (!userSnap.exists || userSnap.data()?.role !== 'admin') {
+      return json(403, { error: 'Admin access is required' }, origin);
+    }
+    try {
+      const statsSnap = await db.collection('purchase_click_stats').get();
+      const stats = {};
+      statsSnap.docs.forEach(doc => {
+        const value = doc.data();
+        stats[doc.id] = {
+          totalClicks: Number(value.totalClicks || 0),
+          sources: {
+            main: Number(value.sources?.main || 0),
+            course: Number(value.sources?.course || 0),
+            video: Number(value.sources?.video || 0),
+          },
+        };
+      });
+      return json(200, { stats }, origin);
+    } catch (error) {
+      console.error('track-purchase-entry stats read failed:', error);
+      return json(500, { error: 'Could not load purchase entry stats' }, origin);
+    }
+  }
 
   let body;
   try {
@@ -47,12 +87,6 @@ exports.handler = async (event) => {
   const entry = parsePurchaseEntry(body);
   if (!entry) return json(400, { error: 'Invalid purchase entry' }, origin);
 
-  const firebaseAdmin = getFirebaseAdmin();
-  if (!firebaseAdmin) return json(500, { error: 'Server misconfiguration: Firebase Admin not initialized' }, origin);
-  const db = firebaseAdmin.firestore();
-
-  const authHeader = event.headers.authorization || event.headers.Authorization || '';
-  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
   if (idToken) {
     try {
       const caller = await firebaseAdmin.auth().verifyIdToken(idToken);
