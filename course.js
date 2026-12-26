@@ -1122,7 +1122,7 @@ function renderCourseUpgradeCta() {
   </button>`;
 }
 
-async function openCourseUpgradeModal() {
+async function openCourseUpgradeModal(source = 'course') {
   if (!shouldShowUpgradeCta()) return;
   const loadingModal = _storeCoursesCache ? null : showPurchaseLoadingModal();
   try {
@@ -1138,6 +1138,7 @@ async function openCourseUpgradeModal() {
       || storeCourses.find(course => currentCourseName
         && String(course.title || '').trim() === currentCourseName);
     if (storeCourse) {
+      recordPurchaseEntry(storeCourse, source);
       if (STATE.courseAccessSettings?.promotion?.enabled) {
         await openCoursePromotionModal(storeCourse, planId, selectedOption => {
           continueCoursePurchase(storeCourse, selectedOption, STATE.courseId);
@@ -1281,6 +1282,29 @@ async function fetchStoreCourses() {
   }
 }
 
+async function recordPurchaseEntry(storeCourse, source) {
+  if (String(STATE.userData?.role || '').toLowerCase() === 'admin') return;
+  const allowedSources = new Set(['course', 'video', 'main']);
+  const storeCourseId = String(storeCourse?.id || '').trim();
+  const normalizedSource = String(source || '').trim();
+  if (!storeCourseId || !allowedSources.has(normalizedSource)) return;
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (STATE.fireUser) headers.Authorization = `Bearer ${await STATE.fireUser.getIdToken()}`;
+    const response = await fetch('/.netlify/functions/track-purchase-entry', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ storeCourseId, source: normalizedSource }),
+      keepalive: true,
+    });
+    if (!response.ok) {
+      console.warn('Could not record purchase entry:', response.status);
+    }
+  } catch (error) {
+    console.warn('Could not record purchase entry:', error.message);
+  }
+}
+
 function scheduleStoreCoursesWarmup() {
   if (_storeCoursesCache || _storeCoursesPromise) return;
   const warm = () => fetchStoreCourses().catch(error => {
@@ -1386,6 +1410,7 @@ async function openPurchaseCourse(courseId) {
   const courses = await fetchStoreCourses();
   const course = courses.find(item => item.id === courseId);
   if (!course) return;
+  recordPurchaseEntry(course, 'main');
   const page = document.getElementById('page');
   const body = `
     <div class="purchases-container">
@@ -7089,7 +7114,7 @@ function openVideoModal(libraryId, videoId, title, entityId = '', entityLabel = 
             <p>${previewSeconds > 0
               ? `צפית ב-${Math.max(1, Math.ceil(previewSeconds / 60))} דקות התצוגה. `
               : ''}לרכישת גישה מלאה לקורס ולסרטון:</p>
-            <button class="btn btn-primary" onclick="closeVideoModal();openCourseUpgradeModal()">רכישת פרימיום</button>
+            <button class="btn btn-primary" onclick="closeVideoModal();openCourseUpgradeModal('video')">רכישת פרימיום</button>
           </div>` : ''}
       </div>
     </div>`;

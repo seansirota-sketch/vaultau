@@ -28,6 +28,12 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Server-maintained, non-identifying purchase-entry aggregates.
+    match /purchase_click_stats/{storeCourseId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // Hierarchical topic categorization of questions / clauses (סעיפים).
     // One doc per assignment target with a deterministic id:
     //   "{examId}__{questionId}"              → question-level  (scope 'question')

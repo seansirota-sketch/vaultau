@@ -6,6 +6,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 
 const { DEFAULT_COURSE, normalizeOption, publicCourse } = require('../netlify/functions/store-courses.js');
+const { parsePurchaseEntry } = require('../netlify/functions/track-purchase-entry.js');
 const { resolvePostPurchaseTier } = require('../netlify/functions/morning-webhook.js');
 const { effectiveTierFromGrants } = require('../netlify/functions/purchase-tier-cleanup.js');
 
@@ -82,6 +83,28 @@ test('admin purchase management is backed by store_courses', () => {
   assert.match(adminSource, /store-course-post-tier/);
   assert.match(adminSource, /רמת המשתמש אחרי הרכישה/);
   assert.match(adminSource, /<select id="store-course-linked">/);
+  assert.match(adminSource, /purchase_click_stats/);
+  assert.match(adminSource, /כניסות למחיר ולרכישה/);
+  assert.match(adminSource, /sources\?\.video/);
+});
+
+test('purchase entries accept only supported course and source values', () => {
+  assert.deepEqual(parsePurchaseEntry({ storeCourseId: 'course-1', source: 'main' }), {
+    storeCourseId: 'course-1',
+    source: 'main',
+  });
+  assert.equal(parsePurchaseEntry({ storeCourseId: '', source: 'course' }), null);
+  assert.equal(parsePurchaseEntry({ storeCourseId: 'course-1', source: 'checkout' }), null);
+});
+
+test('purchase entry tracking covers course, video, and main catalog flows', () => {
+  const courseSource = fs.readFileSync(path.join(__dirname, '..', 'course.js'), 'utf8');
+  assert.match(courseSource, /openCourseUpgradeModal\(source = 'course'\)/);
+  assert.match(courseSource, /recordPurchaseEntry\(storeCourse, source\)/);
+  assert.match(courseSource, /openCourseUpgradeModal\('video'\)/);
+  assert.match(courseSource, /recordPurchaseEntry\(course, 'main'\)/);
+  assert.match(courseSource, /role.*admin/);
+  assert.match(courseSource, /track-purchase-entry/);
 });
 
 test('checkout session stores the trusted post-purchase tier', () => {

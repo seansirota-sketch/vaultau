@@ -6922,6 +6922,12 @@ async function renderStoreCoursesAdmin() {
       ...doc.data(),
       order: Number.isFinite(Number(doc.data().order)) ? Number(doc.data().order) : index,
     }));
+    const clickStatsSnaps = await Promise.all(_storeAdminCourses.map(course =>
+      db.collection('purchase_click_stats').doc(course.id).get()
+    ));
+    const clickStats = new Map(clickStatsSnaps
+      .filter(statSnap => statSnap.exists)
+      .map(statSnap => [statSnap.id, statSnap.data()]));
     if (!_storeAdminCourses.length) {
       wrap.innerHTML = `
         <div class="empty" style="padding:2rem">
@@ -6942,6 +6948,17 @@ async function renderStoreCoursesAdmin() {
                 <p>${esc(course.description || '')}</p>
               </div>
               <span class="badge ${course.active === false ? '' : 'b-done'}">${course.active === false ? 'לא פעיל' : 'פעיל'}</span>
+            </div>
+            <div class="store-admin-clicks">
+              <div class="store-admin-click-total">
+                <strong>${Number(clickStats.get(course.id)?.totalClicks || 0).toLocaleString('he-IL')}</strong>
+                <span>כניסות למחיר ולרכישה</span>
+              </div>
+              <div class="store-admin-click-sources">
+                <span>דף ראשי: ${Number(clickStats.get(course.id)?.sources?.main || 0).toLocaleString('he-IL')}</span>
+                <span>מתוך קורס: ${Number(clickStats.get(course.id)?.sources?.course || 0).toLocaleString('he-IL')}</span>
+                <span>מתוך וידאו: ${Number(clickStats.get(course.id)?.sources?.video || 0).toLocaleString('he-IL')}</span>
+              </div>
             </div>
             <div class="store-admin-options">
               ${(Array.isArray(course.options) ? course.options : []).sort((a, b) => Number(a.order) - Number(b.order)).map(option => `
