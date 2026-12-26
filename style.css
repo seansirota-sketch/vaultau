@@ -869,6 +869,41 @@ body {
 }
 .store-admin-card-head h3 { margin: 0; }
 .store-admin-card-head p { margin: .2rem 0 0; color: var(--muted); }
+.store-admin-clicks {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  flex-wrap: wrap;
+  margin: .8rem 0;
+  padding: .65rem .75rem;
+  border-radius: 8px;
+  background: #f0f7ff;
+  border: 1px solid #dbeafe;
+}
+.store-admin-click-total {
+  display: flex;
+  align-items: baseline;
+  gap: .45rem;
+}
+.store-admin-click-total strong {
+  font-size: 1.25rem;
+  color: var(--blue);
+}
+.store-admin-click-total span { font-size: .78rem; color: var(--muted); }
+.store-admin-click-sources {
+  display: flex;
+  gap: .4rem;
+  flex-wrap: wrap;
+}
+.store-admin-click-sources span {
+  padding: .2rem .45rem;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #dbeafe;
+  font-size: .75rem;
+  color: var(--muted);
+}
 .store-admin-options { display: flex; flex-direction: column; margin: .8rem 0; }
 .store-admin-option {
   display: grid;
